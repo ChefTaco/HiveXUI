@@ -1,14 +1,14 @@
 {
   "schema": 1,
   "product": "hive-registry-browser",
-  "version": 4,
+  "version": 5,
   "repository": "https://github.com/ChefTaco/hive",
-  "revision": "11c7800d6b7b2a987e8ca384b36d98dde8b8b0b8",
+  "revision": "41f7fbccc4a8fd5ff0d99cc7d97fa60abb5bffba",
   "files": [
     {
       "path": "browser.ts",
       "source": "services/hive-registry/src/browser-contract.ts",
-      "sha256": "863188ecd7023c04d939a62267949ca02266622edfa8e101154ad2840d2614bc"
+      "sha256": "9923bff4c33cfd7e13c1cd1c249868ef26396af7b67ef75757fc2dcdbc69fc9d"
     },
     {
       "path": "inventory.ts",

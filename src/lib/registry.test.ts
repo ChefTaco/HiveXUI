@@ -227,7 +227,8 @@ describe('product capabilities', () => {
     expect(registryConnectionSchema.parse(connection).capabilities).toBeUndefined();
   });
   it('the contract refuses a feed path that is not same-origin', () => {
-    for (const path of ['https://example.com/events', '/api/../oathweave', 'relative'])
+    // Contract 5: a path a browser would read as another host (`//host`, `/\host`) is refused too.
+    for (const path of ['https://example.com/events', '/api/../oathweave', 'relative', '//example.com/events', '/\\example.com/events'])
       expect(registryConnectionSchema.safeParse({ ...connection, capabilities: { 'events.v1': { path } } }).success).toBe(false);
   });
   it('the catalog drops only an unusable capability, and keeps the product', () => {
@@ -240,6 +241,14 @@ describe('product capabilities', () => {
       expect(parsed.capabilities?.['events.v1']).toBeUndefined();
     }
     expect(catalogConnectionSchema.parse({ ...connection, capabilities: { 'events.v1': { path: '/hive/events' } } }).capabilities).toEqual({ 'events.v1': { path: '/hive/events' } });
+  });
+  it('reads audit.v1, and an unusable one never costs the product its other capabilities', () => {
+    const capabilities = { 'events.v1': { path: '/hive/events' }, 'audit.v1': { path: '/audit/export' } };
+    expect(catalogConnectionSchema.parse({ ...connection, capabilities }).capabilities).toEqual(capabilities);
+    for (const audit of [{ path: '//example.com/audit' }, { path: 'https://example.com/audit' }, 'yes']) {
+      const parsed = catalogConnectionSchema.parse({ ...connection, capabilities: { ...capabilities, 'audit.v1': audit } });
+      expect(parsed.capabilities).toEqual({ 'events.v1': { path: '/hive/events' } });
+    }
   });
 });
 

@@ -193,6 +193,7 @@ const lenientCapabilities = registryCapabilitiesSchema
   .extend({
     'events.v1': registryCapabilitiesSchema.shape['events.v1'].catch(undefined),
     'inventory.v1': registryCapabilitiesSchema.shape['inventory.v1'].catch(undefined),
+    'audit.v1': registryCapabilitiesSchema.shape['audit.v1'].catch(undefined),
   })
   .optional()
   .catch(undefined);

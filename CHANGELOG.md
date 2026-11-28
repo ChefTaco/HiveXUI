@@ -97,6 +97,7 @@
 
 ### Changed
 
+- Contracts: Hive Registry browser contract 5 (Hive `41f7fbc`, was 4). A console path, browser prefix or capability path must stay on the console origin, so one that starts with `//` or `/\` (which a browser reads as another host) is refused. A connection with such a console path or browser prefix reads as unavailable, and the product stays listed without a route; the Proser card already refused such a prefix. A capability with such a path is dropped and the product stays listed, as for any other unusable capability path. The contract also adds the optional `audit.v1` capability. HiveXUI reads it per capability like `events.v1` and `inventory.v1`, so an unusable `audit.v1` no longer costs a product its other capabilities. No `runtime.json` change.
 - Contracts: the Embermend browser contract of Embermend main after 0.6.1 (`fc17798`, was 0.1.0). It
   adds the `audit:read` permission, the HiveEvent feed, the HiveAuditRecord export, the
   `jobs:recover` permission and the `GET /schedules` page (`schedulePageSchema`,
