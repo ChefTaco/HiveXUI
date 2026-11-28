@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { proserAppUrl, readProserStatus } from './proser';
+import { proserAppUrl, readProserStatus, sameOriginPrefix } from './proser';
+import { registryConnectionSchema } from '@contracts/hive-registry/browser';
 import type { RegistryConnection } from './registry';
 
 const connection = (overrides: Partial<RegistryConnection> = {}): RegistryConnection => ({
@@ -23,6 +24,17 @@ describe('Proser status', () => {
     expect(await readProserStatus(connection({ browserPrefix: null }), request)).toEqual({ state: 'listed' });
     expect(await readProserStatus(null, request)).toEqual({ state: 'listed' });
     expect(request).not.toHaveBeenCalled();
+  });
+  it('treats a protocol-relative prefix as no route and never fetches another origin', async () => {
+    const request = vi.fn<typeof fetch>();
+    for (const browserPrefix of ['//evil.example', '//evil.example/api', '///evil.example', '/\\evil.example', 'api/proser', 'https://evil.example']) {
+      expect(sameOriginPrefix(browserPrefix)).toBeNull();
+      expect(await readProserStatus(connection({ browserPrefix }), request)).toEqual({ state: 'listed' });
+    }
+    expect(request).not.toHaveBeenCalled();
+    expect(sameOriginPrefix('/api/proser/')).toBe('/api/proser/');
+    // The vendored Registry contract still accepts a leading //, which is why the card checks.
+    expect(registryConnectionSchema.safeParse({ ...connection(), browserPrefix: '//evil.example' }).success).toBe(true);
   });
   it('reads readiness anonymously through the ingress prefix', async () => {
     const request = vi.fn<typeof fetch>(async () => Response.json(readiness(true, { database: 'ready', redis: 'healthy', workers: 'disabled' })));

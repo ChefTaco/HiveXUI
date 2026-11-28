@@ -29,13 +29,22 @@ export const proserAppUrl = (connection: RegistryConnection | null): string | nu
 const settled = new Set(['ready', 'healthy', 'disabled']);
 
 /**
+ * A `browserPrefix` the card may fetch: a path on this origin. `//host` or `/\\host` would be
+ * read as a protocol-relative URL on another origin, so such a prefix counts as no route (the
+ * Registry contract's path rule does not refuse a leading `//` yet). The page's CSP would block
+ * the request too; this keeps the card from ever trying.
+ */
+export const sameOriginPrefix = (prefix: string | null | undefined): string | null =>
+  prefix && prefix.startsWith('/') && !/^\/[/\\]/.test(prefix) ? prefix : null;
+
+/**
  * Proser's readiness through the ingress. The check is anonymous on purpose: it sends no token and
  * no cookie, because Proser accepts neither from HiveXUI, and the browser never calls Proser's own
  * origin (the page's CSP allows only this origin). A 503 carries the same body as a 200, so it
  * still says which components are waiting. Never rejects.
  */
 export async function readProserStatus(connection: RegistryConnection | null, request: typeof fetch = fetch): Promise<ProserStatus> {
-  const prefix = connection?.browserPrefix;
+  const prefix = sameOriginPrefix(connection?.browserPrefix);
   if (!prefix) return { state: 'listed' };
   const started = performance.now();
   let response: Response;
