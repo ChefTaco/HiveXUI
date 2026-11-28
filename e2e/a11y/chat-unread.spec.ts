@@ -76,3 +76,32 @@ test('a server without per-member counts shows no badges', async ({ page }) => {
   await expect(nav(page).locator('.chat-unread-badge')).toHaveCount(0);
   expect(requested.some((path) => path.endsWith('/channels/members'))).toBe(false);
 });
+
+test('leaving a channel sends its pending read mark instead of dropping it', async ({ page }) => {
+  const { send, views } = await openChat(page);
+  const town = 'chan00000000000000000000001';
+  await expect.poll(() => views.filter((id) => id === town).length).toBe(1);
+  // A message lands in the open channel; its read mark waits for the burst to end.
+  send('posted', posted(town, ALICE));
+  await nav(page).getByRole('button', { name: /^Incidents \(/ }).click();
+  await expect.poll(() => views.filter((id) => id === town).length).toBe(2);
+});
+
+test('a refused read mark is sent again, and the client config is asked again after a failure', async ({ page }) => {
+  let configCalls = 0;
+  let viewCalls = 0;
+  await page.clock.setFixedTime(FIXED_NOW);
+  await installMocks(page);
+  await page.route(/\/api\/chat\/api\/v4\/config\/client(\?.*)?$/, (route) =>
+    ++configCalls === 1
+      ? route.fulfill({ status: 503, json: { id: 'unavailable', message: 'Try again', detailed_error: '', request_id: '', status_code: 503 } })
+      : route.fulfill({ json: { Version: '9.11.0', ChannelReadState: 'mentions-v1' } }));
+  await page.route(/\/api\/chat\/api\/v4\/channels\/members\/[^/]+\/view$/, (route) =>
+    ++viewCalls === 1
+      ? route.fulfill({ status: 429, json: { id: 'api.context.rate_limit.app_error', message: 'Too many requests', detailed_error: '', request_id: '', status_code: 429 } })
+      : route.fulfill({ json: { status: 'OK' } }));
+  await page.goto(CHAT, { waitUntil: 'networkidle' });
+  await expect(nav(page).getByRole('button', { name: 'Incidents (3 unread messages, 1 mention)' })).toBeVisible({ timeout: 10_000 });
+  expect(configCalls).toBe(2);
+  await expect.poll(() => viewCalls, { timeout: 10_000 }).toBe(2);
+});

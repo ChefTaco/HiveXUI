@@ -17,14 +17,16 @@
   Badges come from the server's per-member counts and follow the chat WebSocket live: a new post
   elsewhere adds to them, a `channel_viewed` event (from any of your sessions) clears them, and
   after a reconnect they are read again. HiveXUI shows them only when ChatterMost's client config
-  sends `ChannelReadState: "mentions-v1"`.
+  sends `ChannelReadState: "mentions-v1"`; a failed config request is asked again with backoff.
 
 ### Changed
 
 - Chat: opening a channel, or returning to the tab, marks it read on the server
   (`POST /channels/members/{user_id}/view`), and so does a message that arrives in the open
-  channel (once per second at most). Other clients, such as the mobile apps, now clear what was
-  read in HiveXUI.
+  channel (once per second at most; leaving the channel sends a pending mark at once). A refused
+  mark is sent once more, and if that fails too the counts are read again from the server. Other
+  clients, such as the mobile apps, now clear what was read in HiveXUI. Your own webhook's posts
+  stay unread for you, as on the server.
 - Chat: vendor ChatterMost's browser conversation contract with
   `GET /users/me/teams/{team_id}/channels/members` and `GET /config/client`.
 - The accessibility tests now mock the chat session exchange, so the chat pages they scan render

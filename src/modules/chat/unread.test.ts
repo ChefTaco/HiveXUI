@@ -8,8 +8,8 @@ import {
   readStates,
 } from "./unread";
 
-const posted = (channelId: string, authorId: string, mentions?: unknown[]) => ({
-  post: JSON.stringify({ id: "p", channel_id: channelId, user_id: authorId }),
+const posted = (channelId: string, authorId: string, mentions?: unknown[], props: Record<string, string> = {}) => ({
+  post: JSON.stringify({ id: "p", channel_id: channelId, user_id: authorId, props }),
   channel_id: channelId,
   ...(mentions ? { mentions: JSON.stringify(mentions) } : {}),
 });
@@ -40,8 +40,10 @@ describe("chat read state", () => {
       channelId: "a",
       authorId: "u",
       mentions: ["me"],
+      fromWebhook: false,
     });
-    expect(readPosted(posted("a", "u"))).toEqual({ channelId: "a", authorId: "u", mentions: [] });
+    expect(readPosted(posted("a", "u"))).toEqual({ channelId: "a", authorId: "u", mentions: [], fromWebhook: false });
+    expect(readPosted(posted("a", "u", [], { from_webhook: "true" }))).toMatchObject({ fromWebhook: true });
     expect(readPosted({ post: "{not json", channel_id: "a" })).toBeNull();
     expect(readPosted({ post: JSON.stringify({ channel_id: "a" }) })).toBeNull();
     expect(readPosted({ ...posted("a", "u"), mentions: "{" })).toMatchObject({ mentions: [] });
@@ -62,6 +64,14 @@ describe("chat read state", () => {
       a: { unread: 0, mentions: 0 },
     });
     expect(afterPosted(start, readPosted(posted("a", "me"))!, "me", "")).toEqual({
+      a: { unread: 0, mentions: 0 },
+    });
+  });
+
+  it("keeps my webhook's posts unread for me, as the server does", () => {
+    const hook = readPosted(posted("a", "me", ["me"], { from_webhook: "true" }))!;
+    expect(afterPosted({}, hook, "me", "b")).toEqual({ a: { unread: 1, mentions: 1 } });
+    expect(afterPosted({ a: { unread: 2, mentions: 0 } }, hook, "me", "a")).toEqual({
       a: { unread: 0, mentions: 0 },
     });
   });

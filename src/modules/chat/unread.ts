@@ -39,7 +39,13 @@ export function cleared(states: ReadStates, channelId: string): ReadStates {
   return { ...states, [channelId]: { unread: 0, mentions: 0 } };
 }
 
-export type PostedRead = { channelId: string; authorId: string; mentions: string[] };
+export type PostedRead = {
+  channelId: string;
+  authorId: string;
+  mentions: string[];
+  /** A webhook post is authored as its owner but stays unread for them, as on the server. */
+  fromWebhook: boolean;
+};
 const text = (value: unknown) => (typeof value === "string" ? value : "");
 function parsed(value: unknown): unknown {
   try {
@@ -52,7 +58,7 @@ function parsed(value: unknown): unknown {
 export function readPosted(data: Record<string, unknown>): PostedRead | null {
   const post = parsed(data.post);
   if (!post || typeof post !== "object") return null;
-  const { channel_id, user_id } = post as Record<string, unknown>;
+  const { channel_id, user_id, props } = post as Record<string, unknown>;
   const channelId = text(channel_id) || text(data.channel_id);
   const authorId = text(user_id);
   if (!channelId || !authorId) return null;
@@ -60,6 +66,8 @@ export function readPosted(data: Record<string, unknown>): PostedRead | null {
   return {
     channelId,
     authorId,
+    fromWebhook:
+      !!props && typeof props === "object" && (props as Record<string, unknown>).from_webhook === "true",
     mentions: Array.isArray(mentions)
       ? mentions.filter((id): id is string => typeof id === "string")
       : [],
@@ -67,8 +75,8 @@ export function readPosted(data: Record<string, unknown>): PostedRead | null {
 }
 
 /**
- * Read state after a new post, following the server: the author has read their own post and a
- * channel the member is looking at stays read; anywhere else it is one more unread message, and a
+ * Read state after a new post, following the server: the author has read their own post (not
+ * their webhook's) and a channel the member is looking at stays read; anywhere else it is one more unread message, and a
  * mention when the event names this member.
  */
 export function afterPosted(
@@ -77,7 +85,7 @@ export function afterPosted(
   meId: string,
   viewingChannelId: string,
 ): ReadStates {
-  if (posted.authorId === meId || posted.channelId === viewingChannelId)
+  if ((posted.authorId === meId && !posted.fromWebhook) || posted.channelId === viewingChannelId)
     return cleared(states, posted.channelId);
   const state = states[posted.channelId] ?? { unread: 0, mentions: 0 };
   return {

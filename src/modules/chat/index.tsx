@@ -90,6 +90,10 @@ import "./chat.css";
 import { Button, Badge, EmptyState, useConfirm } from "@ui";
 import { describeApiError } from '@lib/api-error';
 
+/** Backoff before asking again for the chat client config. */
+const CONFIG_RETRIES_MS = [2000, 8000, 30000];
+const VIEW_RETRY_MS = 2000;
+
 const standardEmoji: Record<string, string> = {
   thumbsup: "👍",
   heart: "♥",
@@ -191,7 +195,8 @@ function ConnectedChat() {
   const [countsRead, setCountsRead] = useState(false);
   const [readState, setReadState] = useState<ReadStates>({}),
     [readRevision, setReadRevision] = useState(0);
-  const viewTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  // A read mark waiting to be sent for a burst of messages in the open channel.
+  const pendingView = useRef<{ channelId: string; timer: ReturnType<typeof setTimeout> } | null>(null);
   const viewed = useRef("");
   viewed.current = channel;
   const refresh = useCallback(async () => {
@@ -257,13 +262,22 @@ function ConnectedChat() {
   }, []);
   useEffect(() => {
     let current = true;
-    void chat<BrowserClientConfig>("/config/client?format=old")
-      .then((config) => {
-        if (current) setCountsRead(config.ChannelReadState === COUNTED_READ_STATE);
-      })
-      .catch(() => undefined);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    // A request that fails is asked again with backoff, so one bad moment does not hide badges.
+    const load = (attempt: number) => {
+      void chat<BrowserClientConfig>("/config/client?format=old")
+        .then((config) => {
+          if (current) setCountsRead(config.ChannelReadState === COUNTED_READ_STATE);
+        })
+        .catch(() => {
+          if (current && attempt < CONFIG_RETRIES_MS.length)
+            timer = setTimeout(() => load(attempt + 1), CONFIG_RETRIES_MS[attempt]);
+        });
+    };
+    load(0);
     return () => {
       current = false;
+      clearTimeout(timer);
     };
   }, []);
   const meId = me?.id ?? "";
@@ -299,11 +313,27 @@ function ConnectedChat() {
   markViewed.current = (channelId) => {
     if (!meId || !channelId) return;
     setReadState((states) => cleared(states, channelId));
-    void chat(
-      "/channels/members/" + safeId(meId) + "/view",
-      json({ channel_id: channelId }),
-    ).catch(() => undefined);
+    const view = () =>
+      chat("/channels/members/" + safeId(meId) + "/view", json({ channel_id: channelId }));
+    // One retry after a pause (a 429 or a blip); if that fails too, read the server's counts again
+    // rather than show a channel as read that the server still counts.
+    void view()
+      .catch(
+        () =>
+          new Promise((resolve, reject) =>
+            setTimeout(() => void view().then(resolve, reject), VIEW_RETRY_MS),
+          ),
+      )
+      .catch(() => setReadRevision((value) => value + 1));
   };
+  /** Sends a pending read mark now instead of dropping it. */
+  const flushView = useRef(() => {
+    const pending = pendingView.current;
+    if (!pending) return;
+    pendingView.current = null;
+    clearTimeout(pending.timer);
+    markViewed.current(pending.channelId);
+  });
   useEffect(() => {
     if (!meId || !channel) return;
     const view = () => {
@@ -313,7 +343,8 @@ function ConnectedChat() {
     document.addEventListener("visibilitychange", view);
     return () => {
       document.removeEventListener("visibilitychange", view);
-      clearTimeout(viewTimer.current);
+      // Leaving the channel (or the page) sends a read mark still waiting for its burst to end.
+      flushView.current();
     };
   }, [meId, channel]);
   useEffect(() => {
@@ -609,11 +640,11 @@ function ConnectedChat() {
         setReadState((states) => afterPosted(states, read, me.id, viewing));
         // A message that arrives in the open conversation is read; one view per burst.
         if (read.channelId === viewing && read.authorId !== me.id) {
-          clearTimeout(viewTimer.current);
-          viewTimer.current = setTimeout(
-            () => markViewed.current(read.channelId),
-            1000,
-          );
+          if (pendingView.current) clearTimeout(pendingView.current.timer);
+          pendingView.current = {
+            channelId: read.channelId,
+            timer: setTimeout(() => flushView.current(), 1000),
+          };
         }
       }
     }
