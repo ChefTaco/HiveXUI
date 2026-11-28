@@ -4,6 +4,9 @@
 
 ### Upgrade notes
 
+- Unread and mention badges need a ChatterMost release with per-member read counts (ChatterMost
+  PR #48, the release after 0.11.0). Against an earlier ChatterMost the channel list shows no
+  badges and works as before. No `runtime.json` change.
 - Viewers whose operating system prefers a light color scheme now see the light theme by default.
   The theme button in the top bar (System, Light, Dark) pins either theme in that browser. No
   configuration or product change; downgrading drops the light theme and the stored choice is
@@ -22,6 +25,14 @@
 
 ### Added
 
+- Chat: unread and mention badges in the channel list. Each channel and direct message shows
+  how many messages are unread, or an `@` badge with the mentions (every direct message counts as
+  one, as in Mattermost). The counts are part of the channel button's accessible name, for example
+  "Incidents (3 unread messages, 1 mention)". The open channel is current (`aria-current="page"`).
+  Badges come from the server's per-member counts and follow the chat WebSocket live: a new post
+  elsewhere adds to them, a `channel_viewed` event (from any of your sessions) clears them, and
+  after a reconnect they are read again. HiveXUI shows them only when ChatterMost's client config
+  sends `ChannelReadState: "mentions-v1"`; a failed config request is asked again with backoff.
 - A light theme. It follows `prefers-color-scheme` unless the viewer picks Light or Dark in the new
   theme menu in the top bar (also in the Cindertrace recovery shell); the choice is kept in this
   browser and follows other open tabs. It uses the dark theme's cyan and magenta deepened for paper-
@@ -83,6 +94,19 @@
   only its version line differs.
 - The HiveAuditRecord JSON Lines export moved to `src/lib/audit-export.ts`, shared by HiveSkills and
   Embermend; the HiveSkills export is unchanged.
+
+### Changed
+
+- Chat: opening a channel, or returning to the tab, marks it read on the server
+  (`POST /channels/members/{user_id}/view`), and so does a message that arrives in the open
+  channel (once per second at most; leaving the channel sends a pending mark at once). A refused
+  mark is sent once more, and if that fails too the counts are read again from the server. Other
+  clients, such as the mobile apps, now clear what was read in HiveXUI. Your own webhook's posts
+  stay unread for you, as on the server.
+- Chat: vendor ChatterMost's browser conversation contract with
+  `GET /users/me/teams/{team_id}/channels/members` and `GET /config/client`.
+- The accessibility tests now mock the chat session exchange, so the chat pages they scan render
+  their channels and messages instead of a sign-in error.
 
 ### Fixed
 

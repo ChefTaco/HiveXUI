@@ -22,6 +22,27 @@
     display: grid;
     gap: var(--space-1);
   }
+  .chat-rail nav .chat-channel-name {
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .chat-rail nav .chat-channel--unread {
+    color: var(--text-strong);
+    font-weight: 600;
+  }
+  .chat-unread-badge {
+    font-variant-numeric: tabular-nums;
+  }
+  .chat-visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
   .chat-conversation {
     display: flex;
     min-width: 0;
