@@ -10,6 +10,7 @@ import {
 } from "react";
 import { ArrowDown } from "lucide-react";
 import type {
+  BrowserClientConfig,
   MattermostChannel,
   MattermostChannelMember,
   MattermostCommandResponse,
@@ -75,6 +76,16 @@ import {
   withoutIndicator,
   type BotIndicator,
 } from "./conversation-state";
+import {
+  COUNTED_READ_STATE,
+  afterPosted,
+  badgeCount,
+  cleared,
+  readPosted,
+  readCounts,
+  readStates,
+  type ReadStates,
+} from "./unread";
 import "./chat.css";
 import { Button, Badge, EmptyState, useConfirm } from "@ui";
 import { describeApiError } from '@lib/api-error';
@@ -176,6 +187,13 @@ function ConnectedChat() {
     [membersRevision, setMembersRevision] = useState(0);
   const [indicators, setIndicators] = useState<BotIndicator[]>([]);
   const [welcome, setWelcome] = useState(false);
+  // Unread and mention badges, shown only when the server keeps per-member counts.
+  const [countsRead, setCountsRead] = useState(false);
+  const [readState, setReadState] = useState<ReadStates>({}),
+    [readRevision, setReadRevision] = useState(0);
+  const viewTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const viewed = useRef("");
+  viewed.current = channel;
   const refresh = useCallback(async () => {
     if (!channel) return;
     const captured = channel + ":" + thread,
@@ -237,6 +255,67 @@ function ConnectedChat() {
       current = false;
     };
   }, []);
+  useEffect(() => {
+    let current = true;
+    void chat<BrowserClientConfig>("/config/client?format=old")
+      .then((config) => {
+        if (current) setCountsRead(config.ChannelReadState === COUNTED_READ_STATE);
+      })
+      .catch(() => undefined);
+    return () => {
+      current = false;
+    };
+  }, []);
+  const meId = me?.id ?? "";
+  useEffect(() => {
+    if (!countsRead || !meId || !team) {
+      setReadState({});
+      return;
+    }
+    let current = true;
+    void Promise.all([
+      chat<MattermostChannel[]>(`/users/me/teams/${safeId(team)}/channels`),
+      chat<MattermostChannelMember[]>(
+        `/users/me/teams/${safeId(team)}/channels/members`,
+      ),
+    ])
+      .then(([available, read]) => {
+        if (!current) return;
+        const states = readStates(available, read);
+        // The conversation on screen is being read.
+        setReadState(
+          document.visibilityState === "visible" && viewed.current
+            ? cleared(states, viewed.current)
+            : states,
+        );
+      })
+      .catch(() => undefined);
+    return () => {
+      current = false;
+    };
+  }, [countsRead, meId, team, readRevision]);
+  /** Marks a channel read here and on the server, so other clients clear it too. */
+  const markViewed = useRef<(channelId: string) => void>(() => undefined);
+  markViewed.current = (channelId) => {
+    if (!meId || !channelId) return;
+    setReadState((states) => cleared(states, channelId));
+    void chat(
+      "/channels/members/" + safeId(meId) + "/view",
+      json({ channel_id: channelId }),
+    ).catch(() => undefined);
+  };
+  useEffect(() => {
+    if (!meId || !channel) return;
+    const view = () => {
+      if (document.visibilityState === "visible") markViewed.current(channel);
+    };
+    view();
+    document.addEventListener("visibilitychange", view);
+    return () => {
+      document.removeEventListener("visibilitychange", view);
+      clearTimeout(viewTimer.current);
+    };
+  }, [meId, channel]);
   useEffect(() => {
     let current = true;
     void chat<MattermostCommand[]>("/commands?team_id=" + safeId(team))
@@ -435,6 +514,7 @@ function ConnectedChat() {
     let stopped = false;
     let socket: WebSocket | null = null;
     let refreshTimer: ReturnType<typeof setTimeout> | undefined;
+    let reopened = false;
     const reconnect = createReconnector({
       // A read through the chat API mints a new chat session first when the current one is near expiry.
       prepare: () => chat("/users/me"),
@@ -460,6 +540,9 @@ function ConnectedChat() {
       next.onopen = () => {
         reconnect.opened();
         setOnline(true);
+        // Events missed while disconnected are not replayed: read the counts again.
+        if (reopened) setReadRevision((value) => value + 1);
+        reopened = true;
       };
       next.onmessage = (message) => {
         if (socketEvent.current(message.data)) return;
@@ -519,9 +602,31 @@ function ConnectedChat() {
         setIndicators((list) =>
           withoutIndicator(list, author.channelId, author.userId),
         );
+      const read = readPosted(message.data);
+      if (read && me) {
+        const viewing =
+          document.visibilityState === "visible" ? viewed.current : "";
+        setReadState((states) => afterPosted(states, read, me.id, viewing));
+        // A message that arrives in the open conversation is read; one view per burst.
+        if (read.channelId === viewing && read.authorId !== me.id) {
+          clearTimeout(viewTimer.current);
+          viewTimer.current = setTimeout(
+            () => markViewed.current(read.channelId),
+            1000,
+          );
+        }
+      }
     }
-    if (message.event === "user_added" || message.event === "user_removed")
+    if (message.event === "channel_viewed") {
+      const viewedId = message.data.channel_id;
+      if (typeof viewedId === "string")
+        setReadState((states) => cleared(states, viewedId));
+      return true;
+    }
+    if (message.event === "user_added" || message.event === "user_removed") {
       setMembersRevision((value) => value + 1);
+      if (message.data.user_id === me?.id) setReadRevision((value) => value + 1);
+    }
     return false;
   };
   function appendFiles(selected: File[]) {
@@ -834,18 +939,46 @@ function ConnectedChat() {
           </select>
         </label>
         <nav aria-label="Chat channels">
-          {channels.map((value) => (
-            <button
-              key={value.id}
-              className={value.id === channel ? "nav-item nav-item--active" : "nav-item"}
-              onClick={() => {
-                navigate(value.id);
-              }}
-            >
-              {value.type === "D" ? "↗ " : "# "}
-              {channelLabel(value)}
-            </button>
-          ))}
+          {channels.map((value) => {
+            const read =
+              countsRead && value.id !== channel ? readState[value.id] : undefined;
+            const label = channelLabel(value);
+            // The counts are part of the button's name; the badge only shows them.
+            const counts = readCounts(read);
+            return (
+              <button
+                key={value.id}
+                className={
+                  value.id === channel
+                    ? "nav-item nav-item--active"
+                    : counts
+                      ? "nav-item chat-channel--unread"
+                      : "nav-item"
+                }
+                aria-current={value.id === channel ? "page" : undefined}
+                onClick={() => {
+                  navigate(value.id);
+                }}
+              >
+                <span className="chat-channel-name">
+                  <span aria-hidden="true">{value.type === "D" ? "↗ " : "# "}</span>
+                  {label}
+                  {counts ? (
+                    <span className="chat-visually-hidden"> ({counts})</span>
+                  ) : null}
+                </span>
+                {read?.mentions ? (
+                  <Badge tone="accent" className="chat-unread-badge">
+                    <span aria-hidden="true">@{badgeCount(read.mentions)}</span>
+                  </Badge>
+                ) : read?.unread ? (
+                  <Badge className="chat-unread-badge">
+                    <span aria-hidden="true">{badgeCount(read.unread)}</span>
+                  </Badge>
+                ) : null}
+              </button>
+            );
+          })}
         </nav>
         <label className="field">
           Direct message

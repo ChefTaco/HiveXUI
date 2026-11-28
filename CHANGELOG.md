@@ -2,6 +2,34 @@
 
 ## [Unreleased]
 
+### Upgrade notes
+
+- Unread and mention badges need a ChatterMost release with per-member read counts (ChatterMost
+  PR #48, the release after 0.11.0). Against an earlier ChatterMost the channel list shows no
+  badges and works as before. No `runtime.json` change.
+
+### Added
+
+- Chat: unread and mention badges in the channel list. Each channel and direct message shows
+  how many messages are unread, or an `@` badge with the mentions (every direct message counts as
+  one, as in Mattermost). The counts are part of the channel button's accessible name, for example
+  "Incidents (3 unread messages, 1 mention)". The open channel is current (`aria-current="page"`).
+  Badges come from the server's per-member counts and follow the chat WebSocket live: a new post
+  elsewhere adds to them, a `channel_viewed` event (from any of your sessions) clears them, and
+  after a reconnect they are read again. HiveXUI shows them only when ChatterMost's client config
+  sends `ChannelReadState: "mentions-v1"`.
+
+### Changed
+
+- Chat: opening a channel, or returning to the tab, marks it read on the server
+  (`POST /channels/members/{user_id}/view`), and so does a message that arrives in the open
+  channel (once per second at most). Other clients, such as the mobile apps, now clear what was
+  read in HiveXUI.
+- Chat: vendor ChatterMost's browser conversation contract with
+  `GET /users/me/teams/{team_id}/channels/members` and `GET /config/client`.
+- The accessibility tests now mock the chat session exchange, so the chat pages they scan render
+  their channels and messages instead of a sign-in error.
+
 ## [0.16.0] - 2026-11-28
 
 ### Upgrade notes
