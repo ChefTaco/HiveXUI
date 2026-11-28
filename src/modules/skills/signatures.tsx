@@ -163,7 +163,7 @@ export function Signatures({ api }: { api: Api }) {
 
       <Panel title="Transparency log" description="Every publication, signature and revocation list, hash-chained and signed by the registry's log key. Pin the log key and verify the whole log with scripts/verify-transparency-log.mjs from HiveSkills.">
         <dl className="grid gap-3 text-sm">
-          <div><dt className="text-muted">Entries</dt><dd>{overview.log.size}</dd></div>
+          <div><dt className="text-muted">Entries</dt><dd>{overview.log.size} <span className="text-muted">(head signed <RelativeTime value={overview.log.signedAt} />)</span></dd></div>
           <div><dt className="text-muted">Head hash</dt><dd className="cell-mono"><CopyField value={overview.log.headHash} label="Copy head hash" /></dd></div>
           <div><dt className="text-muted">Known head (for --known-head)</dt><dd className="cell-mono"><CopyField value={`${overview.log.size}:${overview.log.headHash}`} label="Copy known head" /></dd></div>
           <div><dt className="text-muted">Log key {overview.log.logKey.keyId}</dt><dd className="cell-mono"><CopyField value={overview.log.logKey.publicKey} label="Copy log public key" /></dd></div>

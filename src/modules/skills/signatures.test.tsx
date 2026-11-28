@@ -26,7 +26,7 @@ const overview: SignatureOverview = {
     { slug: 'draft', version: '0.1.0', sha256: digest('c'), createdAt: '2026-11-17T00:00:00.000Z', channels: [], signatureKeyId: null, status: 'unsigned' },
   ],
   releasesTruncated: false,
-  log: { size: 12, headHash: digest('f'), logKey: { keyId: 'log-0123456789abcdef', publicKey: key('D') }, signature: 'S'.repeat(86) },
+  log: { size: 12, headHash: digest('f'), signedAt: '2026-11-21T00:00:00.000Z', logKey: { keyId: 'log-0123456789abcdef', publicKey: key('D') }, signature: 'S'.repeat(86) },
 };
 
 let view: Mounted | undefined;

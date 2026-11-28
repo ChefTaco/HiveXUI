@@ -485,7 +485,7 @@ export const ROUTES: Array<[string, RegExp, Answer]> = [
       { slug: 'translate', version: '0.3.0', sha256: 'b'.repeat(64), createdAt: T1, channels: ['canary'], signatureKeyId: null, status: 'unsigned' },
     ],
     releasesTruncated: false,
-    log: { size: 7, headHash: 'f'.repeat(64), logKey: { keyId: 'log-0123456789abcdef', publicKey: 'D'.repeat(43) }, signature: 'S'.repeat(86) },
+    log: { size: 7, headHash: 'f'.repeat(64), signedAt: T1, logKey: { keyId: 'log-0123456789abcdef', publicKey: 'D'.repeat(43) }, signature: 'S'.repeat(86) },
   }],
   ['GET', /^\/api\/skills\/admin\/skills\/[^/]+\/releases$/, () => [{ skillSlug: 'summarize', version: '1.2.0', sha256: 'a'.repeat(64), notes: 'Initial release', minHermesVersion: null, maxHermesVersion: null, createdAt: T1 }]],
   // HiveMem

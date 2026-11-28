@@ -19,6 +19,7 @@ const RevokedReleaseSchema = z.object({ slug: z.string(), version: z.string(), s
 export const TransparencyHeadSchema = z.object({
   size: z.number().int().nonnegative(),
   headHash: digest,
+  signedAt: z.string(),
   logKey: z.object({ keyId: z.string().regex(/^log-[a-f0-9]{16}$/), publicKey: rawEd25519Key }).strict(),
   signature: z.string().regex(/^[A-Za-z0-9_-]{86}$/),
 }).strict();
