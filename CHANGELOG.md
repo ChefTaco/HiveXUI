@@ -83,6 +83,13 @@
   query string, so fields longer than 8 KiB once encoded (long release notes) go as the JSON upload,
   for an archive of up to 48 MiB; with a larger archive the form asks to shorten the notes. A 431
   from the registry says so too.
+- A Proser card on the Hive overview, shown only when the Hive Registry lists `proser` (an operator
+  registers it as a public externally managed product). It links out to the web app named by the
+  Registry connection's `nativeApis.web` and shows status: when the connection has a same-origin
+  `browserPrefix`, Proser's anonymous `GET /api/readiness`, read without a token or cookie and
+  validated by the new vendored `contracts/proser-readiness.ts` (checked by
+  `npm run check:contracts`); without one, that the Registry lists it. No book data: Proser's book
+  list needs a Proser session. No `runtime.json` change.
 
 ### Changed
 

@@ -388,7 +388,7 @@ const setupItem = (id: string, title: string, status: string, command: string, d
 const INSTALLATION = {
   schema: 1,
   id: 'example-lab',
-  products: ['hive-registry', ...Object.keys(PRODUCTS)],
+  products: ['hive-registry', ...Object.keys(PRODUCTS), 'proser'],
   setup: {
     updatedAt: T1,
     items: [
@@ -542,7 +542,11 @@ export const ROUTES: Array<[string, RegExp, Answer]> = [
   ['GET', /^\/api\/skills\/admin\/targets\?nodeId=%21$/, refused({ error: 'Invalid target filter' })],
   // Hive Registry and the inbox's feeds
   ['GET', /^\/api\/registry\/v1\/installation$/, INSTALLATION],
-  ['GET', /^\/api\/registry\/v1\/products\?installed=true$/, { schema: 1, products: Object.keys(PRODUCTS).map((id) => registryProduct(id, FEEDS[id]?.[0] ?? id)) }],
+  ['GET', /^\/api\/registry\/v1\/products\?installed=true$/, { schema: 1, products: [...Object.keys(PRODUCTS).map((id) => registryProduct(id, FEEDS[id]?.[0] ?? id)), { ...registryProduct('proser', 'Proser'), consoleSection: null }] }],
+  // Proser: an externally managed product with its own web app, routed through the ingress, with
+  // its workers not ready yet.
+  ['GET', /^\/api\/registry\/v1\/products\/proser\/connection$/, { id: 'proser', consolePath: null, browserPrefix: '/api/proser', nativeApis: { web: 'https://proser.example.com' }, documentation: null }],
+  ['GET', /^\/api\/proser\/api\/readiness$/, { __status: 503, body: { success: false, data: { ready: false, components: { database: 'ready', workers: 'unavailable' } } } }],
   ['GET', /^\/api\/registry\/v1\/products\/([a-z]+)\/connection$/, (match: RegExpMatchArray) => ({
     id: match[1], consolePath: null, browserPrefix: `/api/${match[1]}`, nativeApis: {}, documentation: null,
     capabilities: FEEDS[match[1]!] ? { 'events.v1': { path: FEEDS[match[1]!]![1] }, 'future.v9': { anything: true } } : {},
