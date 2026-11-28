@@ -8,6 +8,7 @@
   The theme button in the top bar (System, Light, Dark) pins either theme in that browser. No
   configuration or product change; downgrading drops the light theme and the stored choice is
   ignored.
+- The HiveSkills Signatures screen needs a HiveSkills release with revocation lists and the transparency log (capability `skills.transparency-log.v1`). Against an older registry it says the registry does not report signatures yet; nothing else changes.
 - The image serves a new static file, `/theme-boot.js`, loaded by `index.html` before the app. An
   ingress that allows only listed paths must allow it; the CSP is unchanged (`script-src 'self'`).
 - New features need newer product releases. Against an older release each one stays hidden or shows
@@ -29,6 +30,7 @@
 - Token contrast tests run for both themes, with and without more contrast, and the accessibility
   suite (`npm run e2e:a11y`) runs every page in the dark and the light theme, with a spec for the
   theme menu, the stored choice and the theme being set before the app loads.
+- HiveSkills **Signatures** screen (`/?page=skills-signatures`, in the HiveSkills sidebar section): the publisher keys the registry pins and whether each is revoked, the revocation authority keys, every release's signature status (verified, unsigned, unknown key, invalid signature, key revoked, revoked; filtered to the ones needing attention by default), the current signed revocation list with its revoked keys and releases and an expiry warning, and the transparency log head with copyable head hash, `--known-head` value and log public key for `scripts/verify-transparency-log.mjs`. Like the registry's `GET /admin/signatures`, it is for registry administrators only; other accounts see that administrator access is required and the overview is never requested. The response is checked against a strict schema that follows HiveSkills' `SignatureOverview` export until the vendored HiveSkills contract is refreshed.
 - `Menu` items take `checked` (a single-choice menu of radio items), and `Menu` takes `iconOnly`.
 - Embermend: the rest of its operator API. Each control appears only for the access Embermend
   grants it (`GET /access`), every request is checked against the vendored contract before it is

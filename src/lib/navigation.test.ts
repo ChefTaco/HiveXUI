@@ -61,7 +61,7 @@ describe('navigation model', () => {
       Oathweave: [...IDENTITY_PAGES, 'actors'],
       Emberpath: EMBERPATH_PAGES,
       HiveMem: ['memories', 'workspaces'],
-      HiveSkills: ['skills'],
+      HiveSkills: ['skills', 'skills-signatures'],
       Cindertrace: Array(8).fill('security'),
       ChatterMost: ['chat'],
       System: ['docs', 'settings'],

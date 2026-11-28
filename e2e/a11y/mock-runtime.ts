@@ -472,6 +472,21 @@ export const ROUTES: Array<[string, RegExp, Answer]> = [
   ['GET', /^\/api\/skills\/admin\/deployments$/, []],
   ['GET', /^\/api\/skills\/admin\/deployments\/capabilities$/, { enabled: false, executor: 'magnus', message: 'Managed deployment is not configured.' }],
   ['GET', /^\/api\/skills\/admin\/audit(\?.*)?$/, [{ id: 1, actor: 'admin', action: 'skill.create', subject: 'summarize', details: '{}', created_at: T1 }]],
+  ['GET', /^\/api\/skills\/admin\/signatures$/, {
+    requireSignedReleases: true,
+    publisherKeys: [{ keyId: 'publisher-2026', publicKey: 'A'.repeat(43), revocation: { reason: 'Key exposed in a CI log', revokedAt: T1 } }, { keyId: 'publisher-2027', publicKey: 'B'.repeat(43), revocation: null }],
+    revocationKeys: [{ keyId: 'revocations-2026', publicKey: 'C'.repeat(43) }],
+    revocations: { sequence: 2, issuedAt: T1, expiresAt: null, expired: false, signatureKeyId: 'revocations-2026', payloadSha256: 'd'.repeat(64), publishedAt: T1,
+      keys: [{ keyId: 'publisher-2026', publicKey: 'A'.repeat(43), reason: 'Key exposed in a CI log', revokedAt: T1 }],
+      releases: [{ slug: 'summarize', version: '1.1.0', sha256: 'e'.repeat(64), reason: 'Ships a broken hook', revokedAt: T1 }] },
+    releases: [
+      { slug: 'summarize', version: '1.2.0', sha256: 'a'.repeat(64), createdAt: T1, channels: ['stable'], signatureKeyId: 'publisher-2027', status: 'verified' },
+      { slug: 'summarize', version: '1.1.0', sha256: 'e'.repeat(64), createdAt: T1, channels: [], signatureKeyId: 'publisher-2026', status: 'revoked' },
+      { slug: 'translate', version: '0.3.0', sha256: 'b'.repeat(64), createdAt: T1, channels: ['canary'], signatureKeyId: null, status: 'unsigned' },
+    ],
+    releasesTruncated: false,
+    log: { size: 7, headHash: 'f'.repeat(64), signedAt: T1, logKey: { keyId: 'log-0123456789abcdef', publicKey: 'D'.repeat(43) }, signature: 'S'.repeat(86) },
+  }],
   ['GET', /^\/api\/skills\/admin\/skills\/[^/]+\/releases$/, () => [{ skillSlug: 'summarize', version: '1.2.0', sha256: 'a'.repeat(64), notes: 'Initial release', minHermesVersion: null, maxHermesVersion: null, createdAt: T1 }]],
   // HiveMem
   ['GET', /^\/api\/memory\/profile$/, PROFILE],
