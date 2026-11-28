@@ -41,7 +41,7 @@ describe('the route table', () => {
       [
         'account', 'actors', 'agents', 'audit', 'chat', 'docs', 'embermend', 'hive', 'iam-audit', 'iam-clients', 'iam-overview', 'iam-roles',
         'iam-security', 'iam-service-accounts', 'iam-sessions', 'iam-system-users', 'iam-users', 'inbox', 'incidents', 'keys', 'magnus',
-        'memories', 'providers', 'routers', 'routing', 'security', 'settings', 'setup', 'skills', 'software', 'studio', 'testing', 'traces', 'workspaces',
+        'memories', 'providers', 'routers', 'routing', 'security', 'settings', 'setup', 'skills', 'skills-signatures', 'software', 'studio', 'testing', 'traces', 'workspaces',
       ].sort(),
     );
   });
@@ -51,7 +51,7 @@ describe('the route table', () => {
       magnus: 'Magnus', studio: 'Studio', account: 'Account security', security: 'Cindertrace', embermend: 'Embermend', chat: 'ChatterMost',
       hive: 'Hive', 'iam-overview': 'IAM Overview', 'iam-users': 'IAM Users', 'iam-roles': 'IAM Roles', 'iam-service-accounts': 'IAM Service Accounts',
       'iam-clients': 'IAM Clients', 'iam-sessions': 'IAM Sessions', 'iam-system-users': 'IAM System Users', 'iam-security': 'IAM Security',
-      'iam-audit': 'Identity audit', memories: 'Memories', workspaces: 'Workspaces', skills: 'Skills and assignments', actors: 'Actors',
+      'iam-audit': 'Identity audit', memories: 'Memories', workspaces: 'Workspaces', skills: 'Skills and assignments', 'skills-signatures': 'Signatures and keys', actors: 'Actors',
       routers: 'Routers', providers: 'Providers', routing: 'Routing', testing: 'Testing', traces: 'Traces', incidents: 'Hive incidents',
       keys: 'API Keys', audit: 'Routing audit', docs: 'API Docs', settings: 'Settings', agents: 'Agent 360', inbox: 'Inbox', setup: 'Setup',
       software: 'Installed software',

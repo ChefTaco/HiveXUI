@@ -13,6 +13,7 @@ const PAGES = [
   { name: 'Oathweave users', path: '/?page=iam-users' },
   { name: 'ChatterMost administration', path: '/?page=chat&chatAdmin=users' },
   { name: 'HiveSkills', path: '/?page=skills' },
+  { name: 'HiveSkills signatures', path: '/?page=skills-signatures' },
   { name: 'HiveMem workspaces', path: '/?page=workspaces' },
   { name: 'Installation overview', path: '/' },
   { name: 'Inbox', path: '/?page=inbox' },
