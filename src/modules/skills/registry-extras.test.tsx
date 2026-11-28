@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mount, stubBrowser, type Mounted } from '../magnus/test-dom';
 import { createSkillsApi } from './api';
-import { exportAuditRecords } from './audit-export';
+import { exportAuditRecords } from '../../lib/audit-export';
 import { RegistryRelease } from './index';
 
 const record = (id: number) => ({ id: `hiveskills:audit:${id}`, product: 'hiveskills', occurredAt: '2026-11-26T10:00:00.000Z', action: 'release.promote', outcome: 'success', actor: { type: 'user', id: 'operator' }, details: { channel: 'stable' } });

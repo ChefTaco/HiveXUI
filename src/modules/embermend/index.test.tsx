@@ -94,6 +94,12 @@ describe('Embermend recommendation decisions', () => {
     expect(mutations).toEqual([{ path: '/api/embermend/api/v1/decisions', body: { planId: 'fixture-plan', revision: 3, digest: hash, decision: 'approve', expiresAt: row.plan.expiresAt } }]);
     expect(document.body.textContent).toContain('verification outstanding');
   });
+  it('keeps the access it knows when a newer Embermend grants a permission this contract does not list', async () => {
+    accessPermissions.push('jobs:recover');
+    await ready();
+    expect(button('Approve revision 3')).toBeDefined();
+    expect(document.body.textContent).not.toContain('Access:');
+  });
   it('never displays approval authority to a coordinator or before publication', async () => {
     kind = 'coordinator'; await ready(); expect(button('Approve revision 3')).toBeUndefined();
     await clearView(); kind = 'operator'; row.publications = []; await ready(); expect(button('Approve revision 3')).toBeUndefined(); expect(mutations).toHaveLength(0);

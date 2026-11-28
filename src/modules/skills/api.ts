@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { apiFetch } from '../../lib/transport';
+import { apiFetch, createApiFetch } from '../../lib/transport';
+import { progressFetch, type UploadProgress } from '../../lib/upload-progress';
 import { hiveApiError, parseAnswer, readJsonAnswer } from '../../lib/api-error';
 import {
   SkillSchema,
@@ -7,6 +8,7 @@ import {
   ManagedDeploymentSchema, DeploymentApprovalSchema, DeploymentCapabilitiesSchema,
   CreateSkillSchema,
   UploadReleaseSchema,
+  UploadArchiveQuerySchema,
   EnrollTargetSchema,
   AuthMeSchema, EmptyResponseSchema, OkSchema, EnrollmentResponseSchema, UpdateSkillSchema, UpdateTargetSchema, PromoteReleaseSchema,
   SkillListSchema, ReleaseListSchema, ChannelListSchema, TargetListSchema, ReceiptListSchema, DeploymentJobListSchema, AuditListSchema,
@@ -14,6 +16,7 @@ import {
   type UpdateSkill, type UpdateTarget,
   type CreateSkill,
   type UploadRelease,
+  type UploadArchiveQuery,
   type EnrollTarget,
 } from '../../../contracts/hiveskills.generated';
 
@@ -45,8 +48,15 @@ export const UpdateStatusSchema = z.object({
 export type UpdateStatus = z.infer<typeof UpdateStatusSchema>;
 /** The largest page the audit export serves. */
 export const AUDIT_EXPORT_PAGE = 200;
+/** The largest raw archive HiveSkills accepts (`MAX_ARCHIVE_BYTES`, HiveSkills 1.10.0 and later). */
+export const MAX_ARCHIVE_BYTES = 50 * 1024 * 1024;
+/** A gzip stream starts with these two bytes. */
+export const isGzip = (head: Uint8Array): boolean => head[0] === 0x1f && head[1] === 0x8b;
 
-export function createSkillsApi(send: typeof apiFetch = apiFetch) {
+/** The signed-in transport over a progress-reporting request, for one upload. */
+const progressApiFetch = (onProgress: UploadProgress): typeof apiFetch => createApiFetch(progressFetch(onProgress));
+
+export function createSkillsApi(send: typeof apiFetch = apiFetch, uploadVia: (onProgress: UploadProgress) => typeof apiFetch = progressApiFetch) {
   async function request<T>(
     path: string,
     schema: z.ZodType<T>,
@@ -119,6 +129,24 @@ export function createSkillsApi(send: typeof apiFetch = apiFetch) {
       ),
     remove: (slug: string) =>
       request('/admin/skills/' + encodeURIComponent(slug), EmptyResponseSchema, 'DELETE'),
+    /**
+     * A release as the raw archive (`POST /admin/skills/:slug/releases`, `application/gzip`), with
+     * the release fields in the query string: nothing is base64-encoded or held twice in memory.
+     */
+    uploadArchive: async (slug: string, archive: Blob, fields: UploadArchiveQuery, options: { onProgress?: UploadProgress; signal?: AbortSignal } = {}) => {
+      if (archive.size > MAX_ARCHIVE_BYTES) throw new Error('The archive must be at most 50 MiB.');
+      const query = new URLSearchParams();
+      for (const [key, value] of Object.entries(UploadArchiveQuerySchema.parse(fields))) if (typeof value === 'string' && value) query.set(key, value);
+      const response = await uploadVia(options.onProgress ?? (() => {}))('/api/skills/admin/skills/' + encodeURIComponent(slug) + '/releases?' + query.toString(), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/gzip' },
+        body: archive,
+        ...(options.signal ? { signal: options.signal } : {}),
+      });
+      if (response.status === 413) throw await hiveApiError(response, { trustMessage: false, fallback: 'The archive is larger than this registry accepts (50 MiB).' });
+      if (!response.ok) throw await hiveApiError(response, { fallback: 'The registry could not store this release' });
+      return parseAnswer(ReleaseSchema, await readJsonAnswer(response, 'HiveSkills', true), 'HiveSkills', true);
+    },
     upload: (slug: string, body: UploadRelease) =>
       request(
         '/admin/skills/' + encodeURIComponent(slug) + '/releases',

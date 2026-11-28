@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
-import { recommendationSchema, findingSchema, occurrenceSchema, accessSchema, evidenceSchema, jobSchema, type Recommendation } from '@contracts/embermend.generated';
-import { embermendRequest } from './api';
+import { recommendationSchema, findingSchema, occurrenceSchema, evidenceSchema, jobSchema, type Recommendation } from '@contracts/embermend.generated';
+import { accessAnswerSchema, embermendRequest, type EmbermendAccess } from './api';
 import { Panel, Button, Badge, PageHeader, useConfirm } from '../../components/ui';
 import { browserIdentity } from '../../lib/runtime';
 import { describeApiError } from '@lib/api-error';
 import { AssignmentsPanel, downloadCampaignReport, ExceptionsPanel, ReadinessPanel } from './operations';
+import { AuditExportPanel, PoliciesPanel, ScansPanel, SchedulesPanel } from './governance';
 
 const findingsSchema = z.array(z.object({ finding: findingSchema, occurrences: z.array(occurrenceSchema) }));
 type FindingRow = z.infer<typeof findingsSchema>[number];
@@ -37,7 +38,7 @@ function planSummary(row: Recommendation): string {
 export default function EmbermendModule() {
   const [recommendations, setRecommendations] = useState<Recommendation[]>([]);
   const [findings, setFindings] = useState<FindingRow[]>([]);
-  const [access, setAccess] = useState<z.infer<typeof accessSchema> | null>(null);
+  const [access, setAccess] = useState<EmbermendAccess | null>(null);
   const [evidence, setEvidence] = useState<z.infer<typeof evidenceSchema> | null>(null);
   const [observations, setObservations] = useState<Record<string, z.infer<typeof jobSchema>>>({});
   const [error, setError] = useState<string | null>(null);
@@ -53,7 +54,7 @@ export default function EmbermendModule() {
       const [timeline, risks, identity, observed] = await Promise.allSettled([
         request('recommendations').then(value => z.array(recommendationSchema).parse(value)),
         request('findings').then(value => findingsSchema.parse(value)),
-        request('access').then(value => accessSchema.parse(value)),
+        request('access').then(value => accessAnswerSchema.parse(value)),
         Promise.all(Object.entries(observations).map(async ([originalId, job]) => [originalId, jobSchema.parse(await request(`jobs/${encodeURIComponent(job.id)}`))] as const)),
       ]);
       if (timeline.status === 'fulfilled') { setRecommendations(timeline.value); setLoaded(true); }
@@ -176,6 +177,10 @@ export default function EmbermendModule() {
     {evidence ? <Panel className="mt-4"><div className="flex justify-between gap-3"><h3>Evidence · {evidence.method}</h3><Button onClick={() => setEvidence(null)}>Close evidence</Button></div><p>Observed {new Date(evidence.observedAt).toLocaleString()} · {evidence.source}</p><pre className="max-h-96 overflow-auto whitespace-pre-wrap">{JSON.stringify(evidence.content, null, 2)}</pre><p className="font-mono break-all">SHA-256 {evidence.digest}</p></Panel> : null}
     <Panel className="mt-6"><h3>Remaining security work</h3><p>Source correction, deployed correction, and accepted risk are tracked separately.</p>{findingsLoaded && findings.length === 0 ? <p>No findings are recorded. This does not establish assessment coverage.</p> : null}{findings.map(({ finding, occurrences }) => <details key={finding.id} className="py-3"><summary>{finding.title} · {finding.severity} · {finding.validity}</summary><p>{finding.rationale}</p>{occurrences.map(item => <p key={item.id}>Source: {item.sourceState} · Runtime: {item.runtimeState} · Coverage: {item.coverage.status}</p>)}</details>)}</Panel>
     <ExceptionsPanel findings={findings.map(item => item.finding)} scope={access?.scope ?? null} canRecord={access?.permissions.includes('exception') === true} reload={reads} />
-    <AssignmentsPanel reload={reads} />
+    <AssignmentsPanel reload={reads} access={access} />
+    <PoliciesPanel access={access} reload={reads} />
+    <SchedulesPanel access={access} reload={reads} />
+    <ScansPanel access={access} reload={reads} />
+    <AuditExportPanel access={access} />
   </>;
 }

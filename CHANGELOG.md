@@ -10,6 +10,14 @@
   ignored.
 - The image serves a new static file, `/theme-boot.js`, loaded by `index.html` before the app. An
   ingress that allows only listed paths must allow it; the CSP is unchanged (`script-src 'self'`).
+- New features need newer product releases. Against an older release each one stays hidden or shows
+  that release's refusal, and nothing else changes:
+  - Embermend **Auto-remediation policies**, profile publishing and assignment, **Schedules** and
+    **Source scans** use routes every Embermend release serves. **Audit records** needs Embermend
+    0.3.0 and the `audit:read` permission.
+  - The raw HiveSkills release upload needs HiveSkills 1.10.0. HiveXUI reads the registry's version
+    (`GET /admin/updates`) and keeps the JSON upload, capped at 48 MiB, for an older registry.
+- No migrations and no `runtime.json` change.
 
 ### Added
 
@@ -22,6 +30,48 @@
   suite (`npm run e2e:a11y`) runs every page in the dark and the light theme, with a spec for the
   theme menu, the stored choice and the theme being set before the app loads.
 - `Menu` items take `checked` (a single-choice menu of radio items), and `Menu` takes `iconOnly`.
+- Embermend: the rest of its operator API. Each control appears only for the access Embermend
+  grants it (`GET /access`), every request is checked against the vendored contract before it is
+  sent, and nothing changes without a confirmation that says what it does.
+  - **Auto-remediation policies** lists the policies (`GET /policies`). With the operator `policy`
+    permission, define one at revision 1 in your scope, or revise one at its next revision, keeping
+    its scope and, for an unchanged day, its window (`POST /policies`). The confirmation says what
+    the policy allows and that a revision revokes what the earlier one authorized.
+  - **Assessment profiles**: with the operator `policy` permission, publish a profile version as
+    JSON, checked against the contract as you type (`POST /profiles`; a published version never
+    changes), and assign a profile to targets, optionally replacing an earlier assignment
+    (`POST /profile-assignments`).
+  - **Schedules** (the operator `policy` and `assess` permissions): a recurring profile assessment,
+    Ubuntu or container image vulnerability check, or source scan, every 5 minutes to 30 days from a
+    chosen first run (`POST /schedules`). Embermend has no route that lists schedules, so the panel
+    shows those configured since the page opened, with **Disable**; configuring an existing schedule
+    ID again changes or stops it.
+  - **Source scans** (the `assess` permission): scan a repository revision through its source
+    binding on a worker target, within the binding's paths and model policy (a remote model or
+    running repository code only where the binding allows it), then follow the job until it settles
+    and cancel it while it runs (`POST /scans`, `GET /jobs/{id}`, `POST /jobs/{id}/cancel`).
+  - **Audit records** (the `audit:read` permission): saves your installation's HiveAuditRecord v1
+    export (`GET /audit/export`, 200 records a page, up to 20,000) as JSON Lines; every page is
+    checked against the contract.
+  - Embermend's refusal codes for these (for example `POLICY_REVISION_CONFLICT`,
+    `PROFILE_VERSION_UNAVAILABLE`, `SCAN_PATHS_OUTSIDE_APPLICATION_SCOPE`) are shown in words.
+- Skills: releases upload as the raw archive (`application/gzip`, the release fields in the query
+  string) instead of base64 JSON, up to HiveSkills' 50 MiB limit (was 48 MiB). The upload shows its
+  progress and can be cancelled; a file that is not gzip, or larger than the limit, is refused before
+  anything is sent, a 413 says the registry's limit, and the stored digest is still compared with the
+  local one. **Publisher key ID** and **Publisher signature** send a release's publisher signature,
+  which a registry that accepts only signed releases requires.
+
+### Changed
+
+- Contracts: the Embermend browser contract of Embermend 0.6.1 (`22dd981`, was 0.1.0). It adds the
+  `audit:read` permission, the HiveEvent feed and the HiveAuditRecord export. HiveXUI reads the
+  permissions `GET /access` answers as names, so a newer Embermend that grants a permission this
+  contract does not list yet no longer hides your access.
+- Contracts: the HiveSkills browser contract of HiveSkills 1.11.1 (`4015f21`, was main after 1.9.1);
+  only its version line differs.
+- The HiveAuditRecord JSON Lines export moved to `src/lib/audit-export.ts`, shared by HiveSkills and
+  Embermend; the HiveSkills export is unchanged.
 
 ### Fixed
 

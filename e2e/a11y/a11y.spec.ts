@@ -113,6 +113,18 @@ test('memory operations have no serious or critical accessibility violations', a
   expect(await scan(page)).toEqual([]);
 });
 
+test('the Embermend policy, profile, schedule and scan forms have no serious or critical accessibility violations', async ({ page }) => {
+  await page.clock.setFixedTime(FIXED_NOW);
+  await installMocks(page);
+  await page.goto('/?page=embermend', { waitUntil: 'networkidle' });
+  await expect(page.getByText('lab-file-modes · revision 2')).toBeVisible();
+  for (const summary of ['Define or revise a policy', 'Publish a profile version', 'Assign a profile to targets', 'Configure a schedule', 'Scan a repository revision']) await page.getByText(summary, { exact: true }).click();
+  await page.getByRole('combobox', { name: 'Source binding' }).selectOption('binding-1');
+  await expect(page.getByRole('button', { name: 'Export audit records' })).toBeVisible();
+  await page.waitForTimeout(500);
+  expect(await scan(page)).toEqual([]);
+});
+
 test('the sign-in screen has no serious or critical accessibility violations', async ({ page }) => {
   await page.clock.setFixedTime(FIXED_NOW);
   await installMocks(page, [], { signedOut: true });
