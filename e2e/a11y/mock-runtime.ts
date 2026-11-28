@@ -658,6 +658,13 @@ const MOCK_ROUTES: Array<[string, RegExp, Answer]> = [
   ['GET', /^\/api\/embermend\/api\/v1\/exceptions$/, [{ id: 'exception-1', scope: EMBERMEND_SCOPE, findingIds: ['finding-1'], owner: 'platform-team', rationale: 'Legacy jump host until it is retired.', compensatingControls: ['vpn-only'], expiresAt: '2027-01-31T23:59:59.000Z', status: 'active' }]],
   ['GET', /^\/api\/embermend\/api\/v1\/policies$/, [{ id: 'lab-file-modes', revision: 2, scope: EMBERMEND_SCOPE, enabled: true, actionVersions: ['file-mode.v1'], actionClasses: ['host-change'], branches: [], environments: ['lab'], disruptions: ['none'], notBefore: '2026-11-01T00:00:00.000Z', expiresAt: '2027-01-31T23:59:59.000Z', maxTargets: 5, requireVerifiedRecovery: true }]],
   ['GET', /^\/api\/embermend\/api\/v1\/entities$/, EMBERMEND_ENTITIES],
+  ['GET', /^\/api\/embermend\/api\/v1\/schedules\?/, {
+    data: [
+      { id: 'nightly-baseline', scope: EMBERMEND_SCOPE, kind: 'assessment', payload: { id: 'nightly-baseline', scope: EMBERMEND_SCOPE, targetIds: ['node-1'], profileId: 'ubuntu-baseline', profileVersion: '1.2.0', deadline: T0 }, intervalSeconds: 86400, nextAt: T0, enabled: true },
+      { id: 'weekly-packages', scope: EMBERMEND_SCOPE, kind: 'vulnerabilities', payload: { id: 'weekly-packages', scope: EMBERMEND_SCOPE, targetId: 'node-1', kind: 'ubuntu', imageRef: null, deadline: T0 }, intervalSeconds: 604800, nextAt: T0, enabled: false },
+    ],
+    nextCursor: 'weekly-packages',
+  }],
   ['GET', /^\/api\/embermend\/api\/v1\/profile-assignments$/, [{ id: 'assignment-1', scope: EMBERMEND_SCOPE, profileId: 'ubuntu-baseline', profileVersion: '1.2.0', targetIds: ['node-1'], impact: 'Read-only checks', supersedes: null }]],
 ];
 

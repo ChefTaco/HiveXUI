@@ -1,5 +1,5 @@
 // Embermend configuration and on-demand work: auto-remediation policies (`/policies`), assessment
-// profiles (`POST /profiles`, `POST /profile-assignments`), recurring work (`POST /schedules`),
+// profiles (`POST /profiles`, `POST /profile-assignments`), recurring work (`GET` and `POST /schedules`),
 // source scans (`POST /scans`) and the suite audit export (`GET /audit/export`). Each control
 // appears only for the access Embermend grants it, every write is checked against the vendored
 // contract before it is sent, and none is sent without a confirmation that says what it does.
@@ -15,6 +15,8 @@ import {
   profileAssignmentSchema,
   profileSchema,
   scanRequestSchema,
+  scheduleFilterSchema,
+  schedulePageSchema,
   scheduleSchema,
   vulnerabilityAssessmentSchema,
   type Entity,
@@ -23,6 +25,7 @@ import {
 } from '@contracts/embermend.generated';
 import { Badge, Button, Field, Panel, Select, TextArea, TextInput, Toggle, useConfirm } from '../../components/ui';
 import { exportAuditRecords } from '../../lib/audit-export';
+import { HiveApiError } from '../../lib/api-error';
 import { embermendError, embermendRequest, holds, type EmbermendAccess } from './api';
 
 type Scope = EmbermendAccess['scope'];
@@ -765,16 +768,93 @@ function scheduleWork(schedule: Schedule, entities: readonly Entity[]): string {
   return `scans ${scanSummary(scanRequestSchema.parse(schedule.payload), entities)}`;
 }
 
+type ScheduleFilter = z.infer<typeof scheduleFilterSchema>;
+const SCHEDULE_PAGE = 50;
+/** The `GET /schedules` query for one page; the filter is checked against the contract. */
+export function schedulesPath(filter: ScheduleFilter, after?: string): string {
+  const checked = scheduleFilterSchema.parse(filter);
+  const query = new URLSearchParams({ limit: String(SCHEDULE_PAGE) });
+  if (checked.kind) query.set('kind', checked.kind);
+  if (checked.enabled) query.set('enabled', checked.enabled);
+  if (after) query.set('after', after);
+  return `schedules?${query.toString()}`;
+}
+
 /**
- * Recurring work (`POST /schedules`, the operator `policy` and `assess` permissions): a profile
- * assessment, a vulnerability check or a source scan, run with the caller's authority. Embermend
- * has no route that lists schedules, so the page shows those configured here since it opened; a
- * schedule is changed or stopped by configuring its ID again.
+ * The schedules Embermend lists (`GET /schedules`, the `read` permission), one page at a time.
+ * `unsupported` is true when Embermend answers 404: a release from before the list route.
+ */
+function useSchedules(filter: ScheduleFilter, reload: number, enabled: boolean) {
+  const [rows, setRows] = useState<Schedule[] | null>(null);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [unsupported, setUnsupported] = useState(false);
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [local, setLocal] = useState(0);
+  const key = `${filter.kind ?? ''}|${filter.enabled ?? ''}`;
+  useEffect(() => {
+    if (!enabled) return;
+    let active = true;
+    setLoading(true);
+    embermendRequest(schedulesPath(filter))
+      .then((value) => {
+        if (!active) return;
+        const page = schedulePageSchema.parse(value);
+        setRows(page.data);
+        setNextCursor(page.nextCursor);
+        setUnsupported(false);
+        setError('');
+      })
+      .catch((reason: unknown) => {
+        if (!active) return;
+        if (reason instanceof HiveApiError && reason.status === 404) setUnsupported(true);
+        else setError(embermendError(reason, 'Embermend did not list the schedules'));
+      })
+      .finally(() => active && setLoading(false));
+    return () => {
+      active = false;
+    };
+  }, [key, reload, local, enabled]);
+  async function more() {
+    if (!nextCursor) return;
+    setLoading(true);
+    try {
+      const page = schedulePageSchema.parse(await embermendRequest(schedulesPath(filter, nextCursor)));
+      setRows((current) => [...(current ?? []), ...page.data.filter((item) => !(current ?? []).some((known) => known.id === item.id))]);
+      setNextCursor(page.nextCursor);
+      setError('');
+    } catch (reason) {
+      setError(embermendError(reason, 'Embermend did not list more schedules'));
+    } finally {
+      setLoading(false);
+    }
+  }
+  return { rows, nextCursor, unsupported, error, loading, more, again: () => setLocal((value) => value + 1) };
+}
+
+/** What a listed schedule does, or a plain note when its stored work does not match this contract. */
+function scheduleSummary(schedule: Schedule, entities: readonly Entity[]): string {
+  try {
+    return `Embermend ${scheduleWork(schedule, entities)}`;
+  } catch {
+    return 'Its work is in a form this page does not read.';
+  }
+}
+
+/**
+ * Recurring work: a profile assessment, a vulnerability check or a source scan, run with the
+ * access of whoever configured it. Anyone with `read` sees the schedules in their scope
+ * (`GET /schedules`); configuring, disabling or enabling one (`POST /schedules`) needs the
+ * operator `policy` permission and `assess`. Against an Embermend without the list route, the
+ * page shows only the schedules configured here since it opened.
  */
 export function SchedulesPanel({ access, reload }: { access: EmbermendAccess | null; reload: number }) {
+  const canRead = holds(access, 'read');
   const allowed = holds(access, 'policy', true) && holds(access, 'assess');
+  const [filter, setFilter] = useState<ScheduleFilter>({});
+  const listed = useSchedules(filter, reload, canRead);
   const assignments = useList('profile-assignments', profileAssignmentSchema, reload, allowed);
-  const entities = useList('entities', entitySchema, reload, allowed);
+  const entities = useList('entities', entitySchema, reload, canRead);
   const [draft, setDraft] = useState<ScheduleDraft>(blankSchedule);
   const [scan, setScan] = useState<ScanDraft>(blankScan);
   const [configured, setConfigured] = useState<Schedule[]>([]);
@@ -784,7 +864,7 @@ export function SchedulesPanel({ access, reload }: { access: EmbermendAccess | n
   const rows = entities.rows ?? [];
   const built = attempt(() => scheduleFrom(draft, scan, rows, assignments.rows ?? [], scopeOf(access)));
   const assignmentOptions = useMemo(() => (assignments.rows ?? []).map((item) => ({ value: item.id, label: `${item.profileId} ${item.profileVersion} · ${item.targetIds.join(', ')}` })), [assignments.rows]);
-  if (!allowed || !access) return null;
+  if (!canRead || !access) return null;
   async function send(schedule: Schedule, title: string, message: string, confirmLabel: string) {
     if (!(await confirmAction({ title, message, confirmLabel, tone: 'warning' }))) return;
     setBusy(true);
@@ -793,6 +873,7 @@ export function SchedulesPanel({ access, reload }: { access: EmbermendAccess | n
       setError('');
       setConfigured((current) => [schedule, ...current.filter((item) => item.id !== schedule.id)]);
       setDraft(blankSchedule());
+      listed.again();
     } catch (reason) {
       setError(embermendError(reason, 'The schedule could not be configured'));
     } finally {
@@ -814,6 +895,16 @@ export function SchedulesPanel({ access, reload }: { access: EmbermendAccess | n
   function disable(schedule: Schedule) {
     void send({ ...schedule, enabled: false }, `Disable ${schedule.id}`, `Schedule ${schedule.id} stops running. Work it already queued keeps its recorded state.`, 'Disable schedule');
   }
+  function enable(schedule: Schedule) {
+    void send(
+      { ...schedule, enabled: true },
+      `Enable ${schedule.id}`,
+      `Every ${describeInterval(schedule.intervalSeconds)}, ${scheduleSummary(schedule, rows)} Its next run is ${new Date(schedule.nextAt).toLocaleString()}, or as soon as Embermend next checks if that time has passed. It runs with your current access.`,
+      'Enable schedule',
+    );
+  }
+  // Listed schedules when Embermend lists them; otherwise those configured here.
+  const shown = listed.unsupported ? configured : (listed.rows ?? []);
   const setKind = (kind: string) => setDraft({ ...draft, kind: kind === 'scan' || kind === 'vulnerabilities' ? kind : 'assessment' });
   let work: ReactNode = null;
   if (draft.kind === 'assessment') {
@@ -849,60 +940,83 @@ export function SchedulesPanel({ access, reload }: { access: EmbermendAccess | n
     work = <ScanFields draft={scan} onChange={setScan} entities={rows} />;
   }
   return (
-    <Panel title="Schedules" description="Recurring assessments, vulnerability checks and source scans, run with your access.">
+    <Panel title="Schedules" description="Recurring assessments, vulnerability checks and source scans. Each runs with the access of whoever configured it.">
       {confirmDialog}
       {assignments.error || entities.error ? <p role="alert">{assignments.error || entities.error}</p> : null}
       {error ? <p role="alert">{error}</p> : null}
-      <p>Embermend does not list schedules, so this page shows only those configured here since it opened. To change or stop another one, configure it again with its schedule ID.</p>
-      {configured.length ? (
-        <ul className="check-list m-0 p-0" aria-label="Schedules configured here">
-          {configured.map((schedule) => (
+      <div className="field-grid">
+        <Field label="Show work">
+          <Select value={filter.kind ?? ''} onChange={(kind) => setFilter({ ...filter, kind: kind === 'assessment' || kind === 'vulnerabilities' || kind === 'scan' ? kind : undefined })} options={[{ value: '', label: 'All work' }, ...(Object.keys(KIND_LABEL) as ScheduleKind[]).map((kind) => ({ value: kind, label: KIND_LABEL[kind] }))]} />
+        </Field>
+        <Field label="Show state">
+          <Select value={filter.enabled ?? ''} onChange={(state) => setFilter({ ...filter, enabled: state === 'true' || state === 'false' ? state : undefined })} options={[{ value: '', label: 'Enabled and disabled' }, { value: 'true', label: 'Enabled only' }, { value: 'false', label: 'Disabled only' }]} />
+        </Field>
+      </div>
+      {listed.error ? <p role="alert">{listed.error}</p> : null}
+      {listed.unsupported ? <p>This Embermend does not list schedules yet, so this page shows only those configured here since it opened. To change or stop another one, configure it again with its schedule ID.</p> : null}
+      {!listed.unsupported && listed.rows !== null && shown.length === 0 ? <p>{filter.kind || filter.enabled ? 'No schedule in your scope matches.' : 'No schedule is configured in your scope.'}</p> : null}
+      {shown.length ? (
+        <ul className="check-list m-0 p-0" aria-label={listed.unsupported ? 'Schedules configured here' : 'Schedules'}>
+          {shown.map((schedule) => (
             <li key={schedule.id} className="check-row">
               <div>
                 <strong>
                   {schedule.id} · {KIND_LABEL[schedule.kind]} <Badge tone={schedule.enabled ? 'success' : 'neutral'}>{schedule.enabled ? 'enabled' : 'disabled'}</Badge>
                 </strong>
                 <span>
-                  Every {describeInterval(schedule.intervalSeconds)} from {new Date(schedule.nextAt).toLocaleString()}
+                  Every {describeInterval(schedule.intervalSeconds)}, next {new Date(schedule.nextAt).toLocaleString()}. {scheduleSummary(schedule, rows)}
                 </span>
               </div>
-              {schedule.enabled ? (
-                <Button size="sm" disabled={busy} onClick={() => disable(schedule)}>
-                  Disable {schedule.id}
-                </Button>
+              {allowed ? (
+                schedule.enabled ? (
+                  <Button size="sm" disabled={busy} onClick={() => disable(schedule)}>
+                    Disable {schedule.id}
+                  </Button>
+                ) : (
+                  <Button size="sm" disabled={busy} onClick={() => enable(schedule)}>
+                    Enable {schedule.id}
+                  </Button>
+                )
               ) : null}
             </li>
           ))}
         </ul>
       ) : null}
-      <details className="mt-3">
-        <summary>Configure a schedule</summary>
-        <div className="field-grid">
-          <Field label="Schedule ID" hint="An existing ID replaces that schedule">
-            <TextInput value={draft.id} onChange={(id) => setDraft({ ...draft, id })} maxLength={180} />
-          </Field>
-          <Field label="Work">
-            <Select value={draft.kind} onChange={setKind} options={(Object.keys(KIND_LABEL) as ScheduleKind[]).map((kind) => ({ value: kind, label: KIND_LABEL[kind] }))} />
-          </Field>
-          <Field label="Every">
-            <TextInput type="number" min={1} value={draft.every} onChange={(every) => setDraft({ ...draft, every })} />
-          </Field>
-          <Field label="Unit">
-            <Select value={draft.unit} onChange={(unit) => setDraft({ ...draft, unit: unit === 'minutes' || unit === 'hours' ? unit : 'days' })} options={[{ value: 'minutes', label: 'Minutes' }, { value: 'hours', label: 'Hours' }, { value: 'days', label: 'Days' }]} />
-          </Field>
-          <Field label="First run" hint="Your local time">
-            <TextInput type="datetime-local" value={draft.firstRun} onChange={(firstRun) => setDraft({ ...draft, firstRun })} />
-          </Field>
-        </div>
-        {work}
-        <div className="py-2">
-          <Toggle label="Enabled" checked={draft.enabled} onChange={(enabled) => setDraft({ ...draft, enabled })} />
-        </div>
-        <Problem problem={built.problem} />
-        <Button variant="primary" loading={busy} disabled={!built.value} onClick={configure}>
-          {draft.enabled ? 'Save schedule' : 'Disable schedule'}
+      {!listed.unsupported && listed.nextCursor ? (
+        <Button size="sm" loading={listed.loading} onClick={() => void listed.more()}>
+          Show more schedules
         </Button>
-      </details>
+      ) : null}
+      {allowed ? (
+        <details className="mt-3">
+          <summary>Configure a schedule</summary>
+          <div className="field-grid">
+            <Field label="Schedule ID" hint="An existing ID replaces that schedule">
+              <TextInput value={draft.id} onChange={(id) => setDraft({ ...draft, id })} maxLength={180} />
+            </Field>
+            <Field label="Work">
+              <Select value={draft.kind} onChange={setKind} options={(Object.keys(KIND_LABEL) as ScheduleKind[]).map((kind) => ({ value: kind, label: KIND_LABEL[kind] }))} />
+            </Field>
+            <Field label="Every">
+              <TextInput type="number" min={1} value={draft.every} onChange={(every) => setDraft({ ...draft, every })} />
+            </Field>
+            <Field label="Unit">
+              <Select value={draft.unit} onChange={(unit) => setDraft({ ...draft, unit: unit === 'minutes' || unit === 'hours' ? unit : 'days' })} options={[{ value: 'minutes', label: 'Minutes' }, { value: 'hours', label: 'Hours' }, { value: 'days', label: 'Days' }]} />
+            </Field>
+            <Field label="First run" hint="Your local time">
+              <TextInput type="datetime-local" value={draft.firstRun} onChange={(firstRun) => setDraft({ ...draft, firstRun })} />
+            </Field>
+          </div>
+          {work}
+          <div className="py-2">
+            <Toggle label="Enabled" checked={draft.enabled} onChange={(enabled) => setDraft({ ...draft, enabled })} />
+          </div>
+          <Problem problem={built.problem} />
+          <Button variant="primary" loading={busy} disabled={!built.value} onClick={configure}>
+            {draft.enabled ? 'Save schedule' : 'Disable schedule'}
+          </Button>
+        </details>
+      ) : null}
     </Panel>
   );
 }
