@@ -24,7 +24,7 @@ The sidebar has one section per installed product, plus Hive and System.
 | Emberpath | `emberpath` | Routers, providers, routing, testing, traces, API keys and audit log |
 | HiveMem | `hivemem` | Memories, memory operations and workspaces |
 | HiveSkills | `hiveskills` | Skills catalogue, immutable releases, assignments, agent targets, distribution receipts, deployment jobs and registry audit |
-| Embermend | `embermend` | Recommendations, with their findings, evidence and jobs |
+| Embermend | `embermend` | Recommendations, with their findings, evidence and jobs; readiness, accepted risk, assessment profiles, auto-remediation policies, schedules, source scans and the audit export |
 | Cindertrace | `cindertrace` | Security cases, entities, events, evidence, sources, policies, audit and approval controls, and the investigation lab when HiveXUI is a lab's UI (see Cindertrace sign-in below) |
 | ChatterMost | `chattermost` | Channels, DMs, threads, files, search, message editing, reactions, realtime refresh and administration. Invite redemption is at `/signup` |
 | Magnus | `magnus` | Fleet, operations, provisioning, Hermes Agent, Ardent and Codex pages at `/fleet`, and a web terminal on node detail where a fleet gateway is deployed |

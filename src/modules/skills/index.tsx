@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { browserIdentity, productEnabled } from '../../lib/runtime';
 import { can } from '../../lib/permissions';
 import type { AdminUser } from '../../lib/types';
@@ -18,8 +18,8 @@ import {
   LoadingRows,
   TableFrame,
 } from '../../components/ui';
-import { skillsApi as api, type UpdateStatus } from './api';
-import { exportAuditRecords } from './audit-export';
+import { archiveQuery, isGzip, MAX_ARCHIVE_BYTES, MAX_ARCHIVE_QUERY, skillsApi as api, type UpdateStatus } from './api';
+import { exportAuditRecords } from '../../lib/audit-export';
 import { safeExternalUrl } from '../../lib/external-url';
 import type {
   Skill,
@@ -84,7 +84,10 @@ function Registry({ currentUser }: { currentUser: AdminUser | null }) {
       notes: '',
       minHermesVersion: '',
       maxHermesVersion: '',
+      signatureKeyId: '',
+      signature: '',
     }),
+    [progress, setProgress] = useState<{ sent: number; total: number } | null>(null),
     [file, setFile] = useState<File | null>(null),
     [oneTime, setOneTime] = useState(''),
     [confirm, setConfirm] = useState<'delete' | 'withdraw' | null>(null);
@@ -170,24 +173,60 @@ function Registry({ currentUser }: { currentUser: AdminUser | null }) {
     setForm({ ...skill, homepage: skill.homepage ?? '' });
     setOneTime('');
   }
+  const uploading = useRef<AbortController | null>(null);
+  useEffect(() => () => uploading.current?.abort(), []);
   async function uploadArchive() {
     if (!file || !selected)
       throw Error('Choose a skill and a release archive.');
-    if (file.size > 48 * 1024 * 1024)
-      throw Error('The archive must be at most 48 MiB.');
+    if ((upload.signature.trim() === '') !== (upload.signatureKeyId.trim() === ''))
+      throw Error('Enter both the publisher key ID and the signature, or neither.');
+    const fields = {
+      version: upload.version,
+      notes: upload.notes,
+      minHermesVersion: upload.minHermesVersion,
+      maxHermesVersion: upload.maxHermesVersion,
+      ...(upload.signature.trim() ? { signatureKeyId: upload.signatureKeyId.trim(), signature: upload.signature.trim() } : {}),
+    };
+    // A registry older than 1.10.0 takes only the JSON upload, whose base64 body caps the archive
+    // lower. Release fields too long for a query string (long notes) go as JSON too.
+    const fitsQuery = archiveQuery(fields).length <= MAX_ARCHIVE_QUERY;
+    const raw = rawUploads(updates) && fitsQuery;
+    const limit = raw ? MAX_ARCHIVE_BYTES : JSON_ARCHIVE_BYTES;
+    if (!fitsQuery && rawUploads(updates) && file.size > limit)
+      throw Error(`These release notes are too long to send with an archive over ${mib(JSON_ARCHIVE_BYTES)}. Shorten the notes, or the archive to ${mib(JSON_ARCHIVE_BYTES)} or less.`);
+    if (file.size > limit)
+      throw Error(`The archive is ${mib(file.size)}; the registry accepts at most ${mib(limit)}.`);
     const bytes = new Uint8Array(await file.arrayBuffer());
-    let binary = '';
-    for (let index = 0; index < bytes.length; index += 32768)
-      binary += String.fromCharCode(...bytes.subarray(index, index + 32768));
+    if (!isGzip(bytes))
+      throw Error('This file is not a gzip archive. Choose the release as a .tar.gz file.');
     const expected = Array.from(
       new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)),
     )
       .map((value) => value.toString(16).padStart(2, '0'))
       .join('');
-    const release = await api.upload(selected, {
-      ...upload,
-      archiveBase64: btoa(binary),
-    });
+    let release: Release;
+    if (raw) {
+      const controller = new AbortController();
+      uploading.current = controller;
+      setProgress({ sent: 0, total: file.size });
+      try {
+        release = await api.uploadArchive(selected, file, fields, {
+          signal: controller.signal,
+          onProgress: (sent, total) => setProgress({ sent, total: total ?? file.size }),
+        });
+      } catch (error) {
+        if (controller.signal.aborted) throw Error('Upload cancelled. No release was stored unless the list below shows it.');
+        throw error;
+      } finally {
+        uploading.current = null;
+        setProgress(null);
+      }
+    } else {
+      let binary = '';
+      for (let index = 0; index < bytes.length; index += 32768)
+        binary += String.fromCharCode(...bytes.subarray(index, index + 32768));
+      release = await api.upload(selected, { ...fields, archiveBase64: btoa(binary) });
+    }
     if (release.sha256 !== expected)
       throw Error(
         'Uploaded archive digest does not match. Do not promote this release.',
@@ -316,7 +355,7 @@ function Registry({ currentUser }: { currentUser: AdminUser | null }) {
               >
                 <div className="form-grid">
                   {(
-                    ['version', 'minHermesVersion', 'maxHermesVersion'] as const
+                    ['version', 'minHermesVersion', 'maxHermesVersion', 'signatureKeyId', 'signature'] as const
                   ).map((key) => (
                     <Field
                       label={
@@ -324,8 +363,11 @@ function Registry({ currentUser }: { currentUser: AdminUser | null }) {
                           version: 'Version',
                           minHermesVersion: 'Minimum Hermes version',
                           maxHermesVersion: 'Maximum Hermes version',
+                          signatureKeyId: 'Publisher key ID',
+                          signature: 'Publisher signature',
                         }[key]
                       }
+                      {...(key === 'signature' ? { hint: 'Optional; required when the registry accepts only signed releases' } : {})}
                       key={key}
                     >
                       <TextInput
@@ -346,16 +388,27 @@ function Registry({ currentUser }: { currentUser: AdminUser | null }) {
                     onChange={(event) => setUpload({ ...upload, notes: event })}
                   />
                 </Field>
-                <Field label="Archive (.tar.gz, up to 48 MiB)">
+                <Field label={`Archive (.tar.gz, up to ${mib(rawUploads(updates) ? MAX_ARCHIVE_BYTES : JSON_ARCHIVE_BYTES)})`}>
                   <input
                     type="file"
-                    accept=".tar.gz,.tgz"
-                    disabled={!canWrite}
+                    accept=".tar.gz,.tgz,application/gzip"
+                    disabled={!canWrite || progress !== null}
                     onChange={(event) =>
                       setFile(event.target.files?.[0] ?? null)
                     }
                   />
                 </Field>
+                {progress ? (
+                  <div className="flex flex-wrap items-center gap-2" role="status">
+                    <progress aria-label="Upload progress" max={progress.total || 1} value={progress.sent} />
+                    <span>
+                      {progress.sent >= progress.total ? 'Sent; the registry is checking the archive.' : `Uploading ${mib(progress.sent)} of ${mib(progress.total)}`}
+                    </span>
+                    <Button type="button" variant="ghost" size="sm" onClick={() => uploading.current?.abort()}>
+                      Cancel upload
+                    </Button>
+                  </div>
+                ) : null}
                 <Button
                   type="submit"
                   disabled={!canWrite || !file}
@@ -764,4 +817,18 @@ export function RegistryRelease({ status }: { status: UpdateStatus }) {
       {status.checkedAt ? <p className="m-0 text-xs text-text-muted">Checked {status.checkedAt}{status.stale ? ' (out of date)' : ''}</p> : null}
     </Panel>
   );
+}
+
+/** The largest archive the JSON upload carries: its base64 body stays under HiveSkills' 70 MiB JSON limit. */
+const JSON_ARCHIVE_BYTES = 48 * 1024 * 1024;
+/** A size in MiB with one decimal, as the upload limit is stated. */
+export function mib(bytes: number): string {
+  return `${Math.round((bytes / (1024 * 1024)) * 10) / 10} MiB`;
+}
+/** Whether this registry takes a raw `application/gzip` upload: HiveSkills 1.10.0 and later, or a version it does not report. */
+export function rawUploads(status: UpdateStatus | null): boolean {
+  const match = status ? /^v?(\d+)\.(\d+)\.(\d+)/.exec(status.installed) : null;
+  if (!match) return true;
+  const [major, minor] = [Number(match[1]), Number(match[2])];
+  return major > 1 || (major === 1 && minor >= 10);
 }
