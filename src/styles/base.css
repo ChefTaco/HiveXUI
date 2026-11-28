@@ -279,6 +279,11 @@ details > summary {
   }
 }
 
+/* The light theme has no scanlines: on paper-white they read as banding, not texture. */
+:root[data-theme='light'] .console-scanlines {
+  display: none;
+}
+
 /*
  * Forced colors (Windows High Contrast and similar): the system palette replaces ours. The
  * decorative backdrop and scanlines go, and state that only a background tint carried gets an

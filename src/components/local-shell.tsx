@@ -7,6 +7,7 @@ import { chooseLocalSignIn, localSignInOffered } from '../lib/runtime';
 import type { AdminUser } from '../lib/types';
 import { Icon, HiveSigil } from './icons';
 import { SkipLink } from './skip-link';
+import { ThemeMenu } from './theme-menu';
 import { useDocumentTitle } from '../lib/document-title';
 import { useNavigationDrawer } from '../lib/nav-drawer';
 import { Button } from '@ui';
@@ -108,6 +109,9 @@ export function LocalShell({ user, onLogout }: { user: AdminUser | null; onLogou
             <Icon.Menu />
           </button>
           <span className="title" tabIndex={-1}>Cindertrace</span>
+          <div className="topbar-meta">
+            <ThemeMenu />
+          </div>
         </header>
         <div className="content">
           {recovery ? (

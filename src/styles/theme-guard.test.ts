@@ -62,9 +62,16 @@ describe('stylesheets', () => {
   });
 });
 
-describe('the single theme', () => {
-  it('has no way to switch: no OS query, no theme attribute, no dark variant', () => {
-    expect(matching([...stylesheets, ...components], /prefers-color-scheme|data-theme|dataset\.theme|@custom-variant dark|hivexui-theme/g)).toEqual([]);
+describe('the themes', () => {
+  // The theme is chosen in one place, src/lib/theme.ts (with public/theme-boot.js before the first
+  // paint), and only the token blocks and the backdrop rules read it. Components never branch on it.
+  const OWNERS = ['lib/theme.ts', 'styles/tokens.css', 'styles/base.css'];
+  it('are switched only by src/lib/theme.ts: no other OS query, theme attribute or storage key', () => {
+    expect(matching([...stylesheets, ...components].filter((file) => !OWNERS.includes(relative(file))), /prefers-color-scheme|data-theme|dataset\.theme|hivexui-theme/g)).toEqual([]);
+    expect(matching(stylesheets, /prefers-color-scheme/g)).toEqual([]);
+  });
+  it('have no dark variant', () => {
+    expect(matching([...stylesheets, ...components], /@custom-variant dark/g)).toEqual([]);
     expect(matching(components, /\bdark:[a-z[-]/g)).toEqual([]);
   });
 });

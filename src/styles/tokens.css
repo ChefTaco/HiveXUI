@@ -1,10 +1,12 @@
 /*
  * HiveXUI design tokens: the only place colors, type, radii and spacing are defined.
  *
- * There is one theme for now: the Magnus look, near-black with neon cyan, magenta and saturated,
- * glowing status colors. Runtime tokens are plain custom properties and describe meaning, never a
- * hue, so components do not know what they resolve to and a light theme can be added here later
- * without touching them. The @theme blocks below expose them to Tailwind, so utilities such as
+ * Two themes share every token name. Dark, the Magnus look (near-black with neon cyan, magenta and
+ * saturated, glowing status colors), is the first :root block. Light is `:root[data-theme='light']`:
+ * the same cyan and magenta, deepened to read on paper-white, with glow and scanlines turned down.
+ * src/lib/theme.ts sets `data-theme` from the viewer's choice or the operating system. Runtime
+ * tokens are plain custom properties and describe meaning, never a hue, so components do not know
+ * what they resolve to. The @theme blocks below expose them to Tailwind, so utilities such as
  * `bg-surface`, `text-text-muted`, `border-border`, `bg-accent`, `text-danger`, `rounded-panel`,
  * `text-sm` and `p-4` follow these values. See docs/THEME.md.
  *
@@ -132,8 +134,83 @@
 }
 
 /*
+ * Light: cool paper-white surfaces, ink text, and the dark theme's cyan and magenta deepened until
+ * they read as text. Glow is a faint tint at most and there are no scanlines; the grid and the wash
+ * stay, quieter. Status colors keep their hue families.
+ */
+:root[data-theme='light'] {
+  color-scheme: light;
+
+  --surface-sunken: #e9ecf3;
+  --surface-page: #f3f5f9;
+  --surface: #fbfcfe;
+  --surface-raised: #ffffff;
+  --surface-hover: #edf0f6;
+  --scrim: rgb(16 20 38 / 0.42);
+  --surface-glass: rgb(251 252 254 / 0.88);
+
+  --text-strong: #0a0c16;
+  --text: #1d2032;
+  --text-muted: #4f546e;
+
+  --border: #d6dae6;
+  --border-strong: #767b96;
+  --corner: rgb(0 112 132 / 0.55);
+  --edge-mid: rgb(184 0 90 / 0.32);
+
+  --accent: #006b7d;
+  --accent-hover: #005968;
+  --accent-soft: rgb(0 107 125 / 0.08);
+  --on-accent: #ffffff;
+  --focus: #00788c;
+  --signal: #b0005a;
+  --signal-soft: rgb(176 0 90 / 0.07);
+  --on-signal: #ffffff;
+
+  --success: #08702f;
+  --success-soft: rgb(8 112 47 / 0.08);
+  --on-success: #ffffff;
+  --warning: #8a5300;
+  --warning-soft: rgb(196 124 0 / 0.1);
+  --on-warning: #ffffff;
+  --danger: #c4102e;
+  --danger-soft: rgb(196 16 46 / 0.07);
+  --on-danger: #ffffff;
+  --info: #0060a8;
+  --info-soft: rgb(0 96 168 / 0.08);
+  --on-info: #ffffff;
+
+  --persona-1: #006f8c;
+  --persona-2: #ad2b6c;
+  --persona-3: #6a45c0;
+  --persona-4: #0b7556;
+  --persona-5: #9c4a00;
+  --persona-6: #3d58c0;
+
+  --shadow-panel: 0 1px 2px rgb(16 20 38 / 0.06);
+  --shadow-overlay: 0 24px 64px rgb(16 20 38 / 0.18), 0 0 0 1px rgb(16 20 38 / 0.04);
+
+  --glow-accent: rgb(0 107 125 / 0.16);
+  --glow-signal: rgb(176 0 90 / 0.16);
+  --glow-success: rgb(8 112 47 / 0.16);
+  --glow-warning: rgb(196 124 0 / 0.18);
+  --glow-danger: rgb(196 16 46 / 0.18);
+  --glow-info: rgb(0 96 168 / 0.16);
+  --glow-grid: rgb(0 107 125 / 0.05);
+  --glow-text-strength: 0%;
+  --glow-mark-radius: 3px;
+
+  --backdrop-wash: rgb(0 107 125 / 0.06);
+  --backdrop-grid: rgb(0 107 125 / 0.05);
+  --backdrop-scanline: transparent;
+
+  --heading-glow: none;
+}
+
+/*
  * More contrast, for people who ask for it (`prefers-contrast: more`): brighter secondary text and
- * outlines, and no glow, wash, grid or scanlines behind the text. The same dark theme otherwise.
+ * outlines, and no glow, wash, grid or scanlines behind the text. The same theme otherwise; the light
+ * theme has its own block after the dark one.
  */
 @media (prefers-contrast: more) {
   :root {
@@ -143,6 +220,23 @@
     --border-strong: #a4a6cc;
     --corner: var(--accent);
     --shadow-overlay: 0 24px 80px rgb(0 0 0 / 0.75);
+    --glow-text-strength: 0%;
+    --glow-mark-radius: 0px;
+    --heading-glow: none;
+    --backdrop-wash: transparent;
+    --backdrop-grid: transparent;
+    --backdrop-scanline: transparent;
+  }
+}
+
+@media (prefers-contrast: more) {
+  :root[data-theme='light'] {
+    --text: #0a0c16;
+    --text-muted: #2f3349;
+    --border: #8c91aa;
+    --border-strong: #4b5068;
+    --corner: var(--accent);
+    --shadow-overlay: 0 24px 64px rgb(16 20 38 / 0.24);
     --glow-text-strength: 0%;
     --glow-mark-radius: 0px;
     --heading-glow: none;
