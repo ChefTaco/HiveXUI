@@ -388,7 +388,7 @@ const setupItem = (id: string, title: string, status: string, command: string, d
 const INSTALLATION = {
   schema: 1,
   id: 'example-lab',
-  products: ['hive-registry', ...Object.keys(PRODUCTS)],
+  products: ['hive-registry', ...Object.keys(PRODUCTS), 'proser'],
   setup: {
     updatedAt: T1,
     items: [
@@ -542,7 +542,11 @@ export const ROUTES: Array<[string, RegExp, Answer]> = [
   ['GET', /^\/api\/skills\/admin\/targets\?nodeId=%21$/, refused({ error: 'Invalid target filter' })],
   // Hive Registry and the inbox's feeds
   ['GET', /^\/api\/registry\/v1\/installation$/, INSTALLATION],
-  ['GET', /^\/api\/registry\/v1\/products\?installed=true$/, { schema: 1, products: Object.keys(PRODUCTS).map((id) => registryProduct(id, FEEDS[id]?.[0] ?? id)) }],
+  ['GET', /^\/api\/registry\/v1\/products\?installed=true$/, { schema: 1, products: [...Object.keys(PRODUCTS).map((id) => registryProduct(id, FEEDS[id]?.[0] ?? id)), { ...registryProduct('proser', 'Proser'), consoleSection: null }] }],
+  // Proser: an externally managed product with its own web app, routed through the ingress, with
+  // its workers not ready yet.
+  ['GET', /^\/api\/registry\/v1\/products\/proser\/connection$/, { id: 'proser', consolePath: null, browserPrefix: '/api/proser', nativeApis: { web: 'https://proser.example.com' }, documentation: null }],
+  ['GET', /^\/api\/proser\/api\/readiness$/, { __status: 503, body: { success: false, data: { ready: false, components: { database: 'ready', workers: 'unavailable' } } } }],
   ['GET', /^\/api\/registry\/v1\/products\/([a-z]+)\/connection$/, (match: RegExpMatchArray) => ({
     id: match[1], consolePath: null, browserPrefix: `/api/${match[1]}`, nativeApis: {}, documentation: null,
     capabilities: FEEDS[match[1]!] ? { 'events.v1': { path: FEEDS[match[1]!]![1] }, 'future.v9': { anything: true } } : {},
@@ -654,6 +658,13 @@ const MOCK_ROUTES: Array<[string, RegExp, Answer]> = [
   ['GET', /^\/api\/embermend\/api\/v1\/exceptions$/, [{ id: 'exception-1', scope: EMBERMEND_SCOPE, findingIds: ['finding-1'], owner: 'platform-team', rationale: 'Legacy jump host until it is retired.', compensatingControls: ['vpn-only'], expiresAt: '2027-01-31T23:59:59.000Z', status: 'active' }]],
   ['GET', /^\/api\/embermend\/api\/v1\/policies$/, [{ id: 'lab-file-modes', revision: 2, scope: EMBERMEND_SCOPE, enabled: true, actionVersions: ['file-mode.v1'], actionClasses: ['host-change'], branches: [], environments: ['lab'], disruptions: ['none'], notBefore: '2026-11-01T00:00:00.000Z', expiresAt: '2027-01-31T23:59:59.000Z', maxTargets: 5, requireVerifiedRecovery: true }]],
   ['GET', /^\/api\/embermend\/api\/v1\/entities$/, EMBERMEND_ENTITIES],
+  ['GET', /^\/api\/embermend\/api\/v1\/schedules\?/, {
+    data: [
+      { id: 'nightly-baseline', scope: EMBERMEND_SCOPE, kind: 'assessment', payload: { id: 'nightly-baseline', scope: EMBERMEND_SCOPE, targetIds: ['node-1'], profileId: 'ubuntu-baseline', profileVersion: '1.2.0', deadline: T0 }, intervalSeconds: 86400, nextAt: T0, enabled: true },
+      { id: 'weekly-packages', scope: EMBERMEND_SCOPE, kind: 'vulnerabilities', payload: { id: 'weekly-packages', scope: EMBERMEND_SCOPE, targetId: 'node-1', kind: 'ubuntu', imageRef: null, deadline: T0 }, intervalSeconds: 604800, nextAt: T0, enabled: false },
+    ],
+    nextCursor: 'weekly-packages',
+  }],
   ['GET', /^\/api\/embermend\/api\/v1\/profile-assignments$/, [{ id: 'assignment-1', scope: EMBERMEND_SCOPE, profileId: 'ubuntu-baseline', profileVersion: '1.2.0', targetIds: ['node-1'], impact: 'Read-only checks', supersedes: null }]],
 ];
 

@@ -18,7 +18,9 @@
   that release's refusal, and nothing else changes:
   - Embermend **Auto-remediation policies**, profile publishing and assignment, **Schedules** and
     **Source scans** use routes every Embermend release serves. **Audit records** needs Embermend
-    0.3.0 and the `audit:read` permission.
+    0.3.0 and the `audit:read` permission. The **Schedules** list needs the Embermend release after
+    0.6.1 (`GET /schedules`). Against 0.6.1 or earlier, the panel says Embermend does not list
+    schedules yet and shows only those configured since the page opened.
   - The raw HiveSkills release upload needs HiveSkills 1.10.0. HiveXUI reads the registry's version
     (`GET /admin/updates`) and keeps the JSON upload, capped at 48 MiB, for an older registry.
 - No migrations and no `runtime.json` change.
@@ -57,11 +59,13 @@
     JSON, checked against the contract as you type (`POST /profiles`; a published version never
     changes), and assign a profile to targets, optionally replacing an earlier assignment
     (`POST /profile-assignments`).
-  - **Schedules** (the operator `policy` and `assess` permissions): a recurring profile assessment,
-    Ubuntu or container image vulnerability check, or source scan, every 5 minutes to 30 days from a
-    chosen first run (`POST /schedules`). Embermend has no route that lists schedules, so the panel
-    shows those configured since the page opened, with **Disable**; configuring an existing schedule
-    ID again changes or stops it.
+  - **Schedules**: anyone with `read` sees the schedules in their scope (`GET /schedules`, 50 a
+    page with **Show more schedules**). Each entry shows its work, interval, next run and whether it
+    is enabled, and **Show work** and **Show state** filter the list. With the operator `policy` and
+    `assess` permissions you can configure a recurring profile assessment, an Ubuntu or container
+    image vulnerability check, or a source scan, every 5 minutes to 30 days from a chosen first run
+    (`POST /schedules`). You can also **Disable** or **Enable** a listed schedule. The list is read
+    again after every change. Configuring an existing schedule ID again replaces it.
   - **Source scans** (the `assess` permission): scan a repository revision through its source
     binding on a worker target, within the binding's paths and model policy (a remote model or
     running repository code only where the binding allows it), then follow the job until it settles
@@ -83,11 +87,20 @@
   query string, so fields longer than 8 KiB once encoded (long release notes) go as the JSON upload,
   for an archive of up to 48 MiB; with a larger archive the form asks to shorten the notes. A 431
   from the registry says so too.
+- A Proser card on the Hive overview, shown only when the Hive Registry lists `proser` (an operator
+  registers it as a public externally managed product). It links out to the web app named by the
+  Registry connection's `nativeApis.web` and shows status: when the connection has a same-origin
+  `browserPrefix`, Proser's anonymous `GET /api/readiness`, read without a token or cookie and
+  validated by the new vendored `contracts/proser-readiness.ts` (checked by
+  `npm run check:contracts`); without one, that the Registry lists it. No book data: Proser's book
+  list needs a Proser session. No `runtime.json` change.
 
 ### Changed
 
-- Contracts: the Embermend browser contract of Embermend 0.6.1 (`22dd981`, was 0.1.0). It adds the
-  `audit:read` permission, the HiveEvent feed and the HiveAuditRecord export. HiveXUI reads the
+- Contracts: the Embermend browser contract of Embermend main after 0.6.1 (`fc17798`, was 0.1.0). It
+  adds the `audit:read` permission, the HiveEvent feed, the HiveAuditRecord export, the
+  `jobs:recover` permission and the `GET /schedules` page (`schedulePageSchema`,
+  `scheduleFilterSchema`). HiveXUI reads the
   permissions `GET /access` answers as names, so a newer Embermend that grants a permission this
   contract does not list yet no longer hides your access.
 - Contracts: the HiveSkills browser contract of HiveSkills 1.11.1 (`4015f21`, was main after 1.9.1);
@@ -134,6 +147,12 @@
   a passkey" button had made ambiguous, so every UI scenario failed at sign-in in the nightly run.
   The nightly run sets two-minute access tokens (`STUDIO_E2E_ACCESS_TTL=120`), so the token renewal
   spec waits minutes instead of fifteen; the harness pins the dark theme for its screenshots.
+
+### Security
+
+- The Proser card treats a `browserPrefix` that starts with `//` or `/\` as no route, so it never
+  fetches a protocol-relative URL on another origin. The Registry contract's path rule still
+  accepts a leading `//`; the page's CSP already blocked such a request.
 
 ## [0.16.0] - 2026-11-28
 

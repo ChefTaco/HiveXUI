@@ -183,6 +183,30 @@ anonymously. If they fail, send something unreadable or list no configured produ
 `runtime.json` and warns on the overview. The Hive overview, Incidents, API Docs and Settings cover
 and call only installed products. A bookmark to an absent product opens the overview.
 
+### Proser
+
+Proser, the writing studio, has its own web app and sign-in, so it has no section here. When the
+Registry lists it, the overview shows a Proser card with its status and an **Open Proser** link. An
+operator registers it as a public externally managed product, for example with
+`./hive.sh registry add proser --file proser.json`:
+
+```json
+{
+  "displayName": "Proser",
+  "description": "Writing studio for novelists",
+  "links": { "documentation": "https://github.com/HiveMagnus/proser/blob/HEAD/README.md" },
+  "public": true,
+  "connection": { "nativeApis": { "web": "https://proser.example.com" } }
+}
+```
+
+`nativeApis.web` is the app the card links to. The UI never calls Proser's own origin (its CSP
+allows only its own), so the card says the Registry lists Proser and nothing more, unless the
+ingress also routes Proser under a same-origin `browserPrefix` such as `/api/proser`. Then the
+card reads Proser's anonymous readiness check, `browserPrefix + /api/readiness`, without a token or
+cookie, and names the components that are not ready. Book counts are not shown: Proser's book list
+needs a Proser session, and the UI holds no Proser credential.
+
 ### Installed software
 
 `/?page=software`, for administrators, puts the signed release's pins beside what the hosts
@@ -230,6 +254,10 @@ The Hive Registry uses Hive's own browser contract export (`services/hive-regist
 vendored unchanged as `contracts/hive-registry/browser.ts` and pinned by source revision, version and
 checksum. Its administrator inventory contract (`services/hive-registry/src/inventory-contract.ts`)
 is vendored the same way as `contracts/hive-registry/inventory.ts`.
+
+Proser's anonymous readiness answer is `contracts/proser-readiness.ts`, written from Proser's public
+readiness view (`ProserFactory/src/api/readinessView.ts`) and pinned by source revision and
+checksums in `contracts/proser-readiness.provenance.json`. It imports only Zod.
 
 Models, routing policies and revisions, inference tests and previews, client-key management and
 quota usage, telemetry and traces, audit, settings, API docs and Codex authorization use Emberpath's

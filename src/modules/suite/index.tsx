@@ -12,6 +12,7 @@ import { browserIdentity } from '../../lib/runtime';
 import { useStore } from '../../lib/store';
 import { RegistryProducts } from '../../components/registry-products';
 import { UpgradesPanel } from '../../components/upgrades';
+import { ProserCard } from './proser-card';
 import { isAdministrator } from '../../lib/permissions';
 import { useInventoryAvailable } from '../software/availability';
 import type { ScreenProps } from '../../lib/routes';
@@ -90,6 +91,7 @@ function SuiteReadiness({ onSoftware }: { onSoftware?: (() => void) | undefined 
       notice={registryProblem ? <p role="status" className="warning-banner">{registryProblem}</p> : null}
     >
       {onSoftware ? <SoftwareLink onOpen={onSoftware} /> : null}
+      <ProserCard />
       <RegistryProducts title="Installed products" />
       <UpgradesPanel canUpgrade={false} />
     </Overview>
