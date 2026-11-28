@@ -472,6 +472,21 @@ export const ROUTES: Array<[string, RegExp, Answer]> = [
   ['GET', /^\/api\/skills\/admin\/deployments$/, []],
   ['GET', /^\/api\/skills\/admin\/deployments\/capabilities$/, { enabled: false, executor: 'magnus', message: 'Managed deployment is not configured.' }],
   ['GET', /^\/api\/skills\/admin\/audit(\?.*)?$/, [{ id: 1, actor: 'admin', action: 'skill.create', subject: 'summarize', details: '{}', created_at: T1 }]],
+  ['GET', /^\/api\/skills\/admin\/signatures$/, {
+    requireSignedReleases: true,
+    publisherKeys: [{ keyId: 'publisher-2026', publicKey: 'A'.repeat(43), revocation: { reason: 'Key exposed in a CI log', revokedAt: T1 } }, { keyId: 'publisher-2027', publicKey: 'B'.repeat(43), revocation: null }],
+    revocationKeys: [{ keyId: 'revocations-2026', publicKey: 'C'.repeat(43) }],
+    revocations: { sequence: 2, issuedAt: T1, expiresAt: null, expired: false, signatureKeyId: 'revocations-2026', payloadSha256: 'd'.repeat(64), publishedAt: T1,
+      keys: [{ keyId: 'publisher-2026', publicKey: 'A'.repeat(43), reason: 'Key exposed in a CI log', revokedAt: T1 }],
+      releases: [{ slug: 'summarize', version: '1.1.0', sha256: 'e'.repeat(64), reason: 'Ships a broken hook', revokedAt: T1 }] },
+    releases: [
+      { slug: 'summarize', version: '1.2.0', sha256: 'a'.repeat(64), createdAt: T1, channels: ['stable'], signatureKeyId: 'publisher-2027', status: 'verified' },
+      { slug: 'summarize', version: '1.1.0', sha256: 'e'.repeat(64), createdAt: T1, channels: [], signatureKeyId: 'publisher-2026', status: 'revoked' },
+      { slug: 'translate', version: '0.3.0', sha256: 'b'.repeat(64), createdAt: T1, channels: ['canary'], signatureKeyId: null, status: 'unsigned' },
+    ],
+    releasesTruncated: false,
+    log: { size: 7, headHash: 'f'.repeat(64), signedAt: T1, logKey: { keyId: 'log-0123456789abcdef', publicKey: 'D'.repeat(43) }, signature: 'S'.repeat(86) },
+  }],
   ['GET', /^\/api\/skills\/admin\/skills\/[^/]+\/releases$/, () => [{ skillSlug: 'summarize', version: '1.2.0', sha256: 'a'.repeat(64), notes: 'Initial release', minHermesVersion: null, maxHermesVersion: null, createdAt: T1 }]],
   // HiveMem
   ['GET', /^\/api\/memory\/profile$/, PROFILE],
@@ -573,6 +588,10 @@ export const ROUTES: Array<[string, RegExp, Answer]> = [
 // Chat: one team with a channel holding two posts, for the conversation view.
 const CHAT_TEAM = { id: 'team00000000000000000000001', create_at: NOW_MS - 86400_000, update_at: NOW_MS - 86400_000, delete_at: 0, name: 'ops', display_name: 'Operations', description: '', type: 'O', company_name: '', allowed_domains: '', invite_id: '', allow_open_invite: false, scheme_id: null, group_constrained: false };
 const CHAT_CHANNEL = { id: 'chan00000000000000000000001', create_at: NOW_MS - 86400_000, update_at: NOW_MS - 3600_000, delete_at: 0, team_id: CHAT_TEAM.id, type: 'O', display_name: 'Town square', name: 'town-square', header: '', purpose: 'Everyday coordination', last_post_at: NOW_MS - 600_000, total_msg_count: 2, extra_update_at: 0, creator_id: CHAT_ME.id };
+// A second channel and a direct message, each with something unread, for the sidebar badges.
+export const CHAT_INCIDENTS = { ...CHAT_CHANNEL, id: 'chan00000000000000000000002', display_name: 'Incidents', name: 'incidents', purpose: '', total_msg_count: 5 };
+export const CHAT_DIRECT = { ...CHAT_CHANNEL, id: 'chan00000000000000000000003', team_id: '', type: 'D', display_name: '', name: `${CHAT_ME.id}__${CHAT_USERS[1]!.id}`, purpose: '', total_msg_count: 2 };
+const chatMember = (channel: { id: string }, msgCount: number, mentionCount: number) => ({ channel_id: channel.id, user_id: CHAT_ME.id, roles: 'channel_user', last_viewed_at: NOW_MS - 3600_000, msg_count: msgCount, mention_count: mentionCount, notify_props: {}, last_update_at: NOW_MS - 3600_000, scheme_user: true, scheme_admin: false });
 const chatPost = (n: number, user: string, message: string, minutesAgo: number) => ({
   id: `post0000000000000000000000${n}`, create_at: NOW_MS - minutesAgo * 60_000, update_at: NOW_MS - minutesAgo * 60_000, edit_at: 0, delete_at: 0, is_pinned: false,
   user_id: user, channel_id: CHAT_CHANNEL.id, root_id: '', original_id: '', message, type: '', props: {}, hashtags: '', file_ids: [], pending_post_id: '', reply_count: 0, last_reply_at: 0, participants: [], metadata: {},
@@ -614,8 +633,12 @@ const MOCK_ROUTES: Array<[string, RegExp, Answer]> = [
   ] }),
   studioRoute('GET', '\\/people(\\?.*)?', { people: [{ user_id: 'usr_bob', subject: 'bob-sub', issuer: 'https://identity.example.com', display_name: 'Bob Example' }], truncated: false }),
   studioRoute('GET', '\\/agents\\/[^/]+\\/presentation', { agent_ref: 'node-1~lead', display_name: 'Lead', portrait: null, avatar_file_id: null, updated_by: null, updated_at: null }),
+  // The chat session exchange, so chat pages render their conversations (the page clock is frozen at NOW_MS).
+  ['POST', /^\/api\/chat\/api\/v4\/auth\/oathweave\/session$/, { expires_at: NOW_MS + 10 * 60_000 }],
   ['GET', /^\/api\/chat\/api\/v4\/users\/me\/teams$/, [CHAT_TEAM]],
-  ['GET', /^\/api\/chat\/api\/v4\/users\/me\/teams\/[^/]+\/channels$/, [CHAT_CHANNEL]],
+  ['GET', /^\/api\/chat\/api\/v4\/users\/me\/teams\/[^/]+\/channels$/, [CHAT_CHANNEL, CHAT_INCIDENTS, CHAT_DIRECT]],
+  ['GET', /^\/api\/chat\/api\/v4\/users\/me\/teams\/[^/]+\/channels\/members$/, [chatMember(CHAT_CHANNEL, 2, 0), chatMember(CHAT_INCIDENTS, 2, 1), chatMember(CHAT_DIRECT, 0, 2)]],
+  ['GET', /^\/api\/chat\/api\/v4\/config\/client(\?.*)?$/, { Version: '9.11.0', ChannelReadState: 'mentions-v1' }],
   ['GET', /^\/api\/chat\/api\/v4\/channels\/[^/]+\/posts(\?.*)?$/, CHAT_POSTS],
   ['GET', /^\/api\/chat\/api\/v4\/channels\/[^/]+\/pinned$/, { order: [], posts: {}, next_post_id: '', prev_post_id: '' }],
   ['GET', /^\/api\/chat\/api\/v4\/channels\/[^/]+\/members$/, []],

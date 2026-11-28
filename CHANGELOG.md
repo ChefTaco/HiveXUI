@@ -4,10 +4,14 @@
 
 ### Upgrade notes
 
+- Unread and mention badges need a ChatterMost release with per-member read counts (ChatterMost
+  PR #48, the release after 0.11.0). Against an earlier ChatterMost the channel list shows no
+  badges and works as before. No `runtime.json` change.
 - Viewers whose operating system prefers a light color scheme now see the light theme by default.
   The theme button in the top bar (System, Light, Dark) pins either theme in that browser. No
   configuration or product change; downgrading drops the light theme and the stored choice is
   ignored.
+- The HiveSkills Signatures screen needs a HiveSkills release with revocation lists and the transparency log (capability `skills.transparency-log.v1`). Against an older registry it says the registry does not report signatures yet; nothing else changes.
 - The image serves a new static file, `/theme-boot.js`, loaded by `index.html` before the app. An
   ingress that allows only listed paths must allow it; the CSP is unchanged (`script-src 'self'`).
 - New features need newer product releases. Against an older release each one stays hidden or shows
@@ -21,6 +25,14 @@
 
 ### Added
 
+- Chat: unread and mention badges in the channel list. Each channel and direct message shows
+  how many messages are unread, or an `@` badge with the mentions (every direct message counts as
+  one, as in Mattermost). The counts are part of the channel button's accessible name, for example
+  "Incidents (3 unread messages, 1 mention)". The open channel is current (`aria-current="page"`).
+  Badges come from the server's per-member counts and follow the chat WebSocket live: a new post
+  elsewhere adds to them, a `channel_viewed` event (from any of your sessions) clears them, and
+  after a reconnect they are read again. HiveXUI shows them only when ChatterMost's client config
+  sends `ChannelReadState: "mentions-v1"`; a failed config request is asked again with backoff.
 - A light theme. It follows `prefers-color-scheme` unless the viewer picks Light or Dark in the new
   theme menu in the top bar (also in the Cindertrace recovery shell); the choice is kept in this
   browser and follows other open tabs. It uses the dark theme's cyan and magenta deepened for paper-
@@ -29,6 +41,7 @@
 - Token contrast tests run for both themes, with and without more contrast, and the accessibility
   suite (`npm run e2e:a11y`) runs every page in the dark and the light theme, with a spec for the
   theme menu, the stored choice and the theme being set before the app loads.
+- HiveSkills **Signatures** screen (`/?page=skills-signatures`, in the HiveSkills sidebar section): the publisher keys the registry pins and whether each is revoked, the revocation authority keys, every release's signature status (verified, unsigned, unknown key, invalid signature, key revoked, revoked; filtered to the ones needing attention by default), the current signed revocation list with its revoked keys and releases and an expiry warning, and the transparency log head with copyable head hash, `--known-head` value and log public key for `scripts/verify-transparency-log.mjs`. Like the registry's `GET /admin/signatures`, it is for registry administrators only; other accounts see that administrator access is required and the overview is never requested. The response is checked against a strict schema that follows HiveSkills' `SignatureOverview` export until the vendored HiveSkills contract is refreshed.
 - `Menu` items take `checked` (a single-choice menu of radio items), and `Menu` takes `iconOnly`.
 - Embermend: the rest of its operator API. Each control appears only for the access Embermend
   grants it (`GET /access`), every request is checked against the vendored contract before it is
@@ -81,6 +94,19 @@
   only its version line differs.
 - The HiveAuditRecord JSON Lines export moved to `src/lib/audit-export.ts`, shared by HiveSkills and
   Embermend; the HiveSkills export is unchanged.
+
+### Changed
+
+- Chat: opening a channel, or returning to the tab, marks it read on the server
+  (`POST /channels/members/{user_id}/view`), and so does a message that arrives in the open
+  channel (once per second at most; leaving the channel sends a pending mark at once). A refused
+  mark is sent once more, and if that fails too the counts are read again from the server. Other
+  clients, such as the mobile apps, now clear what was read in HiveXUI. Your own webhook's posts
+  stay unread for you, as on the server.
+- Chat: vendor ChatterMost's browser conversation contract with
+  `GET /users/me/teams/{team_id}/channels/members` and `GET /config/client`.
+- The accessibility tests now mock the chat session exchange, so the chat pages they scan render
+  their channels and messages instead of a sign-in error.
 
 ### Fixed
 

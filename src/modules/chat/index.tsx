@@ -10,6 +10,7 @@ import {
 } from "react";
 import { ArrowDown } from "lucide-react";
 import type {
+  BrowserClientConfig,
   MattermostChannel,
   MattermostChannelMember,
   MattermostCommandResponse,
@@ -75,9 +76,23 @@ import {
   withoutIndicator,
   type BotIndicator,
 } from "./conversation-state";
+import {
+  COUNTED_READ_STATE,
+  afterPosted,
+  badgeCount,
+  cleared,
+  readPosted,
+  readCounts,
+  readStates,
+  type ReadStates,
+} from "./unread";
 import "./chat.css";
 import { Button, Badge, EmptyState, useConfirm } from "@ui";
 import { describeApiError } from '@lib/api-error';
+
+/** Backoff before asking again for the chat client config. */
+const CONFIG_RETRIES_MS = [2000, 8000, 30000];
+const VIEW_RETRY_MS = 2000;
 
 const standardEmoji: Record<string, string> = {
   thumbsup: "👍",
@@ -176,6 +191,14 @@ function ConnectedChat() {
     [membersRevision, setMembersRevision] = useState(0);
   const [indicators, setIndicators] = useState<BotIndicator[]>([]);
   const [welcome, setWelcome] = useState(false);
+  // Unread and mention badges, shown only when the server keeps per-member counts.
+  const [countsRead, setCountsRead] = useState(false);
+  const [readState, setReadState] = useState<ReadStates>({}),
+    [readRevision, setReadRevision] = useState(0);
+  // A read mark waiting to be sent for a burst of messages in the open channel.
+  const pendingView = useRef<{ channelId: string; timer: ReturnType<typeof setTimeout> } | null>(null);
+  const viewed = useRef("");
+  viewed.current = channel;
   const refresh = useCallback(async () => {
     if (!channel) return;
     const captured = channel + ":" + thread,
@@ -237,6 +260,93 @@ function ConnectedChat() {
       current = false;
     };
   }, []);
+  useEffect(() => {
+    let current = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    // A request that fails is asked again with backoff, so one bad moment does not hide badges.
+    const load = (attempt: number) => {
+      void chat<BrowserClientConfig>("/config/client?format=old")
+        .then((config) => {
+          if (current) setCountsRead(config.ChannelReadState === COUNTED_READ_STATE);
+        })
+        .catch(() => {
+          if (current && attempt < CONFIG_RETRIES_MS.length)
+            timer = setTimeout(() => load(attempt + 1), CONFIG_RETRIES_MS[attempt]);
+        });
+    };
+    load(0);
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  }, []);
+  const meId = me?.id ?? "";
+  useEffect(() => {
+    if (!countsRead || !meId || !team) {
+      setReadState({});
+      return;
+    }
+    let current = true;
+    void Promise.all([
+      chat<MattermostChannel[]>(`/users/me/teams/${safeId(team)}/channels`),
+      chat<MattermostChannelMember[]>(
+        `/users/me/teams/${safeId(team)}/channels/members`,
+      ),
+    ])
+      .then(([available, read]) => {
+        if (!current) return;
+        const states = readStates(available, read);
+        // The conversation on screen is being read.
+        setReadState(
+          document.visibilityState === "visible" && viewed.current
+            ? cleared(states, viewed.current)
+            : states,
+        );
+      })
+      .catch(() => undefined);
+    return () => {
+      current = false;
+    };
+  }, [countsRead, meId, team, readRevision]);
+  /** Marks a channel read here and on the server, so other clients clear it too. */
+  const markViewed = useRef<(channelId: string) => void>(() => undefined);
+  markViewed.current = (channelId) => {
+    if (!meId || !channelId) return;
+    setReadState((states) => cleared(states, channelId));
+    const view = () =>
+      chat("/channels/members/" + safeId(meId) + "/view", json({ channel_id: channelId }));
+    // One retry after a pause (a 429 or a blip); if that fails too, read the server's counts again
+    // rather than show a channel as read that the server still counts.
+    void view()
+      .catch(
+        () =>
+          new Promise((resolve, reject) =>
+            setTimeout(() => void view().then(resolve, reject), VIEW_RETRY_MS),
+          ),
+      )
+      .catch(() => setReadRevision((value) => value + 1));
+  };
+  /** Sends a pending read mark now instead of dropping it. */
+  const flushView = useRef(() => {
+    const pending = pendingView.current;
+    if (!pending) return;
+    pendingView.current = null;
+    clearTimeout(pending.timer);
+    markViewed.current(pending.channelId);
+  });
+  useEffect(() => {
+    if (!meId || !channel) return;
+    const view = () => {
+      if (document.visibilityState === "visible") markViewed.current(channel);
+    };
+    view();
+    document.addEventListener("visibilitychange", view);
+    return () => {
+      document.removeEventListener("visibilitychange", view);
+      // Leaving the channel (or the page) sends a read mark still waiting for its burst to end.
+      flushView.current();
+    };
+  }, [meId, channel]);
   useEffect(() => {
     let current = true;
     void chat<MattermostCommand[]>("/commands?team_id=" + safeId(team))
@@ -435,6 +545,7 @@ function ConnectedChat() {
     let stopped = false;
     let socket: WebSocket | null = null;
     let refreshTimer: ReturnType<typeof setTimeout> | undefined;
+    let reopened = false;
     const reconnect = createReconnector({
       // A read through the chat API mints a new chat session first when the current one is near expiry.
       prepare: () => chat("/users/me"),
@@ -460,6 +571,9 @@ function ConnectedChat() {
       next.onopen = () => {
         reconnect.opened();
         setOnline(true);
+        // Events missed while disconnected are not replayed: read the counts again.
+        if (reopened) setReadRevision((value) => value + 1);
+        reopened = true;
       };
       next.onmessage = (message) => {
         if (socketEvent.current(message.data)) return;
@@ -519,9 +633,31 @@ function ConnectedChat() {
         setIndicators((list) =>
           withoutIndicator(list, author.channelId, author.userId),
         );
+      const read = readPosted(message.data);
+      if (read && me) {
+        const viewing =
+          document.visibilityState === "visible" ? viewed.current : "";
+        setReadState((states) => afterPosted(states, read, me.id, viewing));
+        // A message that arrives in the open conversation is read; one view per burst.
+        if (read.channelId === viewing && read.authorId !== me.id) {
+          if (pendingView.current) clearTimeout(pendingView.current.timer);
+          pendingView.current = {
+            channelId: read.channelId,
+            timer: setTimeout(() => flushView.current(), 1000),
+          };
+        }
+      }
     }
-    if (message.event === "user_added" || message.event === "user_removed")
+    if (message.event === "channel_viewed") {
+      const viewedId = message.data.channel_id;
+      if (typeof viewedId === "string")
+        setReadState((states) => cleared(states, viewedId));
+      return true;
+    }
+    if (message.event === "user_added" || message.event === "user_removed") {
       setMembersRevision((value) => value + 1);
+      if (message.data.user_id === me?.id) setReadRevision((value) => value + 1);
+    }
     return false;
   };
   function appendFiles(selected: File[]) {
@@ -834,18 +970,46 @@ function ConnectedChat() {
           </select>
         </label>
         <nav aria-label="Chat channels">
-          {channels.map((value) => (
-            <button
-              key={value.id}
-              className={value.id === channel ? "nav-item nav-item--active" : "nav-item"}
-              onClick={() => {
-                navigate(value.id);
-              }}
-            >
-              {value.type === "D" ? "↗ " : "# "}
-              {channelLabel(value)}
-            </button>
-          ))}
+          {channels.map((value) => {
+            const read =
+              countsRead && value.id !== channel ? readState[value.id] : undefined;
+            const label = channelLabel(value);
+            // The counts are part of the button's name; the badge only shows them.
+            const counts = readCounts(read);
+            return (
+              <button
+                key={value.id}
+                className={
+                  value.id === channel
+                    ? "nav-item nav-item--active"
+                    : counts
+                      ? "nav-item chat-channel--unread"
+                      : "nav-item"
+                }
+                aria-current={value.id === channel ? "page" : undefined}
+                onClick={() => {
+                  navigate(value.id);
+                }}
+              >
+                <span className="chat-channel-name">
+                  <span aria-hidden="true">{value.type === "D" ? "↗ " : "# "}</span>
+                  {label}
+                  {counts ? (
+                    <span className="chat-visually-hidden"> ({counts})</span>
+                  ) : null}
+                </span>
+                {read?.mentions ? (
+                  <Badge tone="accent" className="chat-unread-badge">
+                    <span aria-hidden="true">@{badgeCount(read.mentions)}</span>
+                  </Badge>
+                ) : read?.unread ? (
+                  <Badge className="chat-unread-badge">
+                    <span aria-hidden="true">{badgeCount(read.unread)}</span>
+                  </Badge>
+                ) : null}
+              </button>
+            );
+          })}
         </nav>
         <label className="field">
           Direct message

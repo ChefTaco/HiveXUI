@@ -211,6 +211,9 @@ export const ROUTES = [
     component: screen(() => import('../modules/workspaces'), (module) => module.WorkspacesScreen) },
   { id: 'skills', product: 'hiveskills', title: 'Skills and assignments', group: 'HiveSkills', icon: 'Puzzle', gate: { all: ['hiveskills'] },
     nav: [{ label: 'HiveSkills', icon: 'Puzzle' }], component: screen(() => import('../modules/skills'), (module) => module.default), loading: 'Loading skills…' },
+  // Registry administrators only, as the registry's GET /admin/signatures is; the screen checks it.
+  { id: 'skills-signatures', product: 'hiveskills', title: 'Signatures and keys', group: 'HiveSkills', icon: 'Key', gate: { all: ['hiveskills'] },
+    nav: [{ label: 'Signatures', icon: 'Key' }], component: screen(() => import('../modules/skills/signatures'), (module) => module.default), loading: 'Loading signatures…' },
   { id: 'embermend', product: 'embermend', title: 'Embermend', group: 'Embermend', icon: 'Shield', gate: { all: ['embermend'] },
     nav: [{ label: 'Recommendations', icon: 'Shield' }], component: screen(() => import('../modules/embermend'), (module) => module.default), loading: 'Loading recommendations…' },
   // Cindertrace also uses ?page= for its own pagination, but an available ?page= view wins over its path.
@@ -286,7 +289,7 @@ export interface LinkScreens {
   oathweave: Extract<(typeof ROUTES)[number], { product: 'oathweave' }>['id'];
   emberpath: Extract<(typeof ROUTES)[number], { product: 'emberpath' }>['id'];
   hivemem: Extract<(typeof ROUTES)[number], { product: 'hivemem' }>['id'];
-  hiveskills: 'skills';
+  hiveskills: 'skills' | 'skills-signatures';
   embermend: 'embermend';
   chattermost: 'chat';
   cindertrace: (typeof CINDERTRACE_PAGES)[number]['id'];
