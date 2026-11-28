@@ -84,6 +84,16 @@
 
 ### Fixed
 
+- The private-data check (`scripts/check-private-data.sh`) fails closed. A commit-message input
+  large enough to fill a pipe, such as a new branch's whole history at pre-push, passed even when
+  it named a private term: `grep -q` exited early and the resulting SIGPIPE read as "no match". An
+  unreadable denylist, message file or staged file, or an invalid pattern, now stops the check
+  (exit 2) instead of passing.
+- The pre-push hook checks outgoing commits only: a new branch is compared with the
+  remote-tracking branches, so a commit that removes an already-published term can be pushed
+  without bypassing the hooks.
+- `scripts/privacy-fail-closed.test.sh` (run in CI) covers 50 MB messages, 3000-commit pushes and
+  a removal-only push with a test-only term. Repository tooling only; nothing to do when upgrading.
 - The real-stack end-to-end specs sign in with the exact "Sign in" button, which the "Sign in with
   a passkey" button had made ambiguous, so every UI scenario failed at sign-in in the nightly run.
   The nightly run sets two-minute access tokens (`STUDIO_E2E_ACCESS_TTL=120`), so the token renewal
