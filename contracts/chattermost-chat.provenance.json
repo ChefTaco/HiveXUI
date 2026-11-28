@@ -3,7 +3,7 @@
   "product": "chattermost-browser-chat",
   "version": 1,
   "repository": "https://github.com/ChefTaco/ChatterMost",
-  "revision": "3eb529b37e0a6731ee918a6fa714b1c3576610ec",
+  "revision": "001db0d33602b974bb41712df799421dda407178",
   "source": "src/shared/browser-chat.ts",
   "sha256": "4306fae1b4e2d8be3cc9e6c91071fc54dd1460f8930957bd19c77da80ec863cc"
 }
