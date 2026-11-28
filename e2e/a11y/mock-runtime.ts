@@ -578,9 +578,17 @@ const chatPost = (n: number, user: string, message: string, minutesAgo: number) 
   user_id: user, channel_id: CHAT_CHANNEL.id, root_id: '', original_id: '', message, type: '', props: {}, hashtags: '', file_ids: [], pending_post_id: '', reply_count: 0, last_reply_at: 0, participants: [], metadata: {},
 });
 const CHAT_POSTS = { order: ['post00000000000000000000002', 'post00000000000000000000001'], posts: Object.fromEntries([chatPost(1, CHAT_USERS[1]!.id, 'Maintenance window starts at 18:00.', 30), chatPost(2, CHAT_ME.id, 'Thanks, node-2 is drained.', 10)].map((post) => [post.id, post])), next_post_id: '', prev_post_id: '' };
-// Embermend: an operator with a finding, accepted risk and a profile assignment, and no recommendation yet.
+// Embermend: an operator with a finding, accepted risk, a profile assignment and a policy, who may also
+// configure schedules, scan and export audit records, and no recommendation yet.
 const EMBERMEND_SCOPE = { installationId: 'installation-1', applicationIds: ['app-1'], targetIds: ['node-1'] };
 const EMBERMEND_FINDING = { finding: { id: 'finding-1', scope: EMBERMEND_SCOPE, kind: 'hardening', identity: 'b'.repeat(64), component: 'sshd', weakness: 'password-auth', title: 'SSH allows password sign-in', severity: 'high', confidence: 0.9, validity: 'validated', rationale: 'The daemon accepts passwords.', evidenceIds: [], classifications: [], priority: 70 }, occurrences: [] };
+const EMBERMEND_PROVENANCE = { source: 'magnus', assurance: 'established', evidenceIds: [], observedAt: T0 };
+const EMBERMEND_ENTITIES = [
+  { id: 'app-1', scope: EMBERMEND_SCOPE, label: 'Shop', provenance: EMBERMEND_PROVENANCE, kind: 'application', owner: null, importance: 'high', deploymentExpectation: 'deployed', environments: ['lab'] },
+  { id: 'repo-1', scope: EMBERMEND_SCOPE, label: 'shop repository', provenance: EMBERMEND_PROVENANCE, kind: 'repository', provider: 'github', providerInstance: 'https://github.example.com', providerId: 'gh-1', owner: 'example', name: 'shop', accessRevision: 1 },
+  { id: 'binding-1', scope: EMBERMEND_SCOPE, label: 'shop binding', provenance: EMBERMEND_PROVENANCE, kind: 'source-binding', repositoryId: 'repo-1', applicationId: 'app-1', includedPaths: ['src'], excludedPaths: [], maintainedBranches: ['main'], buildDefinitions: [], modelPolicy: { providerRefs: ['local-model'], allowRemote: false, allowExecution: false } },
+  { id: 'node-1', scope: EMBERMEND_SCOPE, label: 'node one', provenance: EMBERMEND_PROVENANCE, kind: 'target', magnusInstallationId: 'installation-1', magnusTargetId: 'node-1', agentId: 'agent-1', targetKind: 'host', enrollment: 'enrolled', platform: 'ubuntu-24.04', capabilities: ['embermend:inventory.v1'], lastSeenAt: T0, parentHostId: null, workloadId: null, instanceId: null, executionNamespace: 'default', lifecycle: 'active' },
+];
 // Ardent Project Studio: one project with a team, a conversation and a message, and one Ardent agent.
 const STUDIO_READY = { status: 'ready', checks: { database: { status: 'ok', error: null }, magnus: { status: 'ok', error: null }, hivemem: { status: 'ok', error: null }, agents: { status: 'ok', available: 1 } } };
 const STUDIO_PROFILE = { id: 'lead', name: 'Lead', backend: 'llamacpp', apiPort: 9910, running: true, a2aEnabled: false, channels: {}, error: null, nodeId: 'node-1', nodeName: 'node one', hostname: 'node-1.example.com', installationVersion: '2.2.0', reachable: true };
@@ -618,9 +626,11 @@ const MOCK_ROUTES: Array<[string, RegExp, Answer]> = [
   ['GET', /^\/api\/iam\/mfa\/webauthn\/credentials$/, { data: [{ id: 'passkey-1', friendlyName: 'Desk key', deviceType: 'singleDevice', backedUp: false, credentialId: 'credential-1', lastUsedAt: null, createdAt: T0 }] }],
   ['GET', /^\/api\/embermend\/api\/v1\/recommendations$/, []],
   ['GET', /^\/api\/embermend\/api\/v1\/findings$/, [EMBERMEND_FINDING]],
-  ['GET', /^\/api\/embermend\/api\/v1\/access$/, { actorId: 'admin', kind: 'operator', permissions: ['read', 'evidence', 'approve', 'execute', 'exception'], scope: EMBERMEND_SCOPE }],
+  ['GET', /^\/api\/embermend\/api\/v1\/access$/, { actorId: 'admin', kind: 'operator', permissions: ['read', 'evidence', 'approve', 'execute', 'exception', 'policy', 'assess', 'audit:read'], scope: EMBERMEND_SCOPE }],
   ['GET', /^\/api\/embermend\/api\/v1\/readiness$/, { status: 'degraded', serviceAvailable: true, assessmentReady: false, managedDispatch: false, eligibleTargets: 0, blockers: ['NO_FRESH_ENROLLED_ASSESSMENT_TARGET'], capabilities: null }],
   ['GET', /^\/api\/embermend\/api\/v1\/exceptions$/, [{ id: 'exception-1', scope: EMBERMEND_SCOPE, findingIds: ['finding-1'], owner: 'platform-team', rationale: 'Legacy jump host until it is retired.', compensatingControls: ['vpn-only'], expiresAt: '2027-01-31T23:59:59.000Z', status: 'active' }]],
+  ['GET', /^\/api\/embermend\/api\/v1\/policies$/, [{ id: 'lab-file-modes', revision: 2, scope: EMBERMEND_SCOPE, enabled: true, actionVersions: ['file-mode.v1'], actionClasses: ['host-change'], branches: [], environments: ['lab'], disruptions: ['none'], notBefore: '2026-11-01T00:00:00.000Z', expiresAt: '2027-01-31T23:59:59.000Z', maxTargets: 5, requireVerifiedRecovery: true }]],
+  ['GET', /^\/api\/embermend\/api\/v1\/entities$/, EMBERMEND_ENTITIES],
   ['GET', /^\/api\/embermend\/api\/v1\/profile-assignments$/, [{ id: 'assignment-1', scope: EMBERMEND_SCOPE, profileId: 'ubuntu-baseline', profileVersion: '1.2.0', targetIds: ['node-1'], impact: 'Read-only checks', supersedes: null }]],
 ];
 

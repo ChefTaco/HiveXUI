@@ -6,7 +6,8 @@ import { z } from 'zod';
 import { exceptionSchema, profileAssignmentSchema, readinessSchema, type CampaignReport, campaignReportSchema, type Finding } from '@contracts/embermend.generated';
 import { Badge, Button, Field, Panel, TextArea, TextInput, useConfirm } from '../../components/ui';
 import { describeApiError } from '@lib/api-error';
-import { embermendRequest } from './api';
+import { embermendRequest, holds, type EmbermendAccess } from './api';
+import { ProfileForms } from './governance';
 
 type Readiness = z.infer<typeof readinessSchema>;
 type Exception = z.infer<typeof exceptionSchema>;
@@ -190,10 +191,14 @@ export function ExceptionsPanel({ findings, scope, canRecord, reload }: { findin
   );
 }
 
-/** Which assessment profile each set of targets is assessed against (`GET /profile-assignments`). */
-export function AssignmentsPanel({ reload }: { reload: number }) {
+/**
+ * Which assessment profile each set of targets is assessed against (`GET /profile-assignments`).
+ * With the operator `policy` permission, profiles are published and assigned here too.
+ */
+export function AssignmentsPanel({ reload, access = null }: { reload: number; access?: EmbermendAccess | null }) {
   const [assignments, setAssignments] = useState<Assignment[] | null>(null);
   const [error, setError] = useState('');
+  const [changed, setChanged] = useState(0);
   useEffect(() => {
     let active = true;
     embermendRequest('profile-assignments')
@@ -202,7 +207,7 @@ export function AssignmentsPanel({ reload }: { reload: number }) {
     return () => {
       active = false;
     };
-  }, [reload]);
+  }, [reload, changed]);
   return (
     <Panel title="Assessment profiles">
       {error ? <p role="alert">{error}</p> : null}
@@ -224,6 +229,7 @@ export function AssignmentsPanel({ reload }: { reload: number }) {
           ))}
         </ul>
       ) : null}
+      {access && holds(access, 'policy', true) ? <ProfileForms access={access} assignments={assignments ?? []} onChanged={() => setChanged((value) => value + 1)} /> : null}
     </Panel>
   );
 }
