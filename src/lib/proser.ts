@@ -30,9 +30,9 @@ const settled = new Set(['ready', 'healthy', 'disabled']);
 
 /**
  * A `browserPrefix` the card may fetch: a path on this origin. `//host` or `/\\host` would be
- * read as a protocol-relative URL on another origin, so such a prefix counts as no route (the
- * Registry contract's path rule does not refuse a leading `//` yet). The page's CSP would block
- * the request too; this keeps the card from ever trying.
+ * read as a protocol-relative URL on another origin, so such a prefix counts as no route. Registry
+ * contract 5 refuses one too; this check stays so the card never trusts that alone. The page's CSP
+ * would block the request as well; this keeps the card from ever trying.
  */
 export const sameOriginPrefix = (prefix: string | null | undefined): string | null =>
   prefix && prefix.startsWith('/') && !/^\/[/\\]/.test(prefix) ? prefix : null;

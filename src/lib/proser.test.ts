@@ -33,8 +33,8 @@ describe('Proser status', () => {
     }
     expect(request).not.toHaveBeenCalled();
     expect(sameOriginPrefix('/api/proser/')).toBe('/api/proser/');
-    // The vendored Registry contract still accepts a leading //, which is why the card checks.
-    expect(registryConnectionSchema.safeParse({ ...connection(), browserPrefix: '//evil.example' }).success).toBe(true);
+    // Registry contract 5 refuses a leading // or /\ too; the card keeps its own check for any other source.
+    for (const browserPrefix of ['//evil.example', '/\\evil.example']) expect(registryConnectionSchema.safeParse({ ...connection(), browserPrefix }).success).toBe(false);
   });
   it('reads readiness anonymously through the ingress prefix', async () => {
     const request = vi.fn<typeof fetch>(async () => Response.json(readiness(true, { database: 'ready', redis: 'healthy', workers: 'disabled' })));
