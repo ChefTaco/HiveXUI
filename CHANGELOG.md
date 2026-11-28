@@ -53,6 +53,9 @@
   - **Audit records** (the `audit:read` permission): saves your installation's HiveAuditRecord v1
     export (`GET /audit/export`, 200 records a page, up to 20,000) as JSON Lines; every page is
     checked against the contract.
+  - **Read retained outcome** (observing an unknown job's original work) is also offered to an
+    operator holding the narrower `jobs:recover` permission of a later Embermend, not only `recover`.
+    Starting a recovery plan still needs `recover`.
   - Embermend's refusal codes for these (for example `POLICY_REVISION_CONFLICT`,
     `PROFILE_VERSION_UNAVAILABLE`, `SCAN_PATHS_OUTSIDE_APPLICATION_SCOPE`) are shown in words.
 - Skills: releases upload as the raw archive (`application/gzip`, the release fields in the query

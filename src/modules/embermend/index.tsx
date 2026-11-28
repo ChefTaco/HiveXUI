@@ -153,6 +153,9 @@ export default function EmbermendModule() {
       const source = outcomeForScope(row, findings, 'source'); const runtime = outcomeForScope(row, findings, 'runtime');
       const verified = [source, runtime].every(state => state === 'verified' || state === 'not applicable') && [source, runtime].some(state => state === 'verified');
       const canRecover = access?.kind === 'operator' && access.permissions.includes('recover');
+      // Observing an unknown job's original work: `recover`, or the narrower `jobs:recover` (Embermend
+      // after 0.6.1). Starting a recovery plan still needs `recover`.
+      const canObserve = canRecover || (access?.kind === 'operator' && access.permissions.includes('jobs:recover'));
       const settledUnknown = row.executions.some(item => item.receipt?.state === 'unknown' && item.receipt.ownershipReleased && item.receipt.result['ownershipSettled'] === true);
       const ownership = !row.executions.length ? 'not reserved' : row.executions.every(item => item.receipt?.ownershipReleased) ? 'settled' : 'retained';
       const linked = targeted(row) && recommendations.findIndex(targeted) === recommendations.indexOf(row);
@@ -163,7 +166,7 @@ export default function EmbermendModule() {
         {row.plan.uncertainty.length ? <p><strong>Uncertainty:</strong> {row.plan.uncertainty.join('; ')}</p> : null}
         <div role="group" className="flex flex-wrap gap-2 py-3" aria-label="Remediation progress"><Badge>Explained: {published ? 'published' : 'pending'}</Badge>{row.jobs.map(job => <Badge key={job.id}>Work: {job.status} · {Math.round(job.progress * 100)}%</Badge>)}<Badge>Execution: {row.executions.length ? row.executions.map(item => item.state).join(', ') : 'not dispatched'}</Badge><Badge>Ownership: {ownership}</Badge><Badge>Source outcome: {source}</Badge><Badge>Runtime outcome: {runtime}</Badge><Badge>Security outcome: {verified ? 'verified for recorded scope' : 'verification outstanding'}</Badge></div>
         {settledUnknown ? <p role="status">Ownership is settled. The original outcome remains unknown; findings require separate verification.</p> : null}
-        {canRecover && access?.permissions.includes('evidence') ? row.jobs.filter(job => job.status === 'unknown').map(job => {
+        {canObserve && access?.permissions.includes('evidence') ? row.jobs.filter(job => job.status === 'unknown').map(job => {
           const observation = observations[job.id];
           return <div key={job.id}><Button disabled={busy || Boolean(observation && ['queued', 'running'].includes(observation.status))} onClick={() => void observe(job.id)}>Read retained outcome {job.id.slice(0, 8)}</Button>{observation ? <p role="status">Observation: {observation.status} · {observationMessage(observation)}</p> : null}</div>;
         }) : null}

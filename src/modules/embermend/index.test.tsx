@@ -71,6 +71,17 @@ describe('Embermend recommendation decisions', () => {
     row.executions = [{ id: 'fixture-original', actionId: 'fixture-action', targetId: 'fixture-node', state: 'unknown', receipt: { operationId: 'fixture-original', requestDigest: hash, targetId: 'fixture-node', state: 'unknown', ownershipReleased: true, observedAt: '2026-11-10T00:00:00Z', evidenceIds: [], result: { originalOutcome: 'unknown', ownershipSettled: true } } }];
     await ready(); expect(document.body.textContent).toContain('Ownership: settled'); expect(document.body.textContent).toContain('The original outcome remains unknown'); expect(document.body.textContent).toContain('verification outstanding'); expect(mutations).toHaveLength(0);
   });
+  it('lets an operator with only jobs:recover observe an unknown job, but not a coordinator', async () => {
+    accessPermissions.push('jobs:recover');
+    row.jobs = [{ id: 'fixture-held-job', kind: 'campaign', status: 'unknown', progress: 0, deadline: row.plan.expiresAt, cancelRequested: false, result: null, error: 'ORIGINAL_OUTCOME_UNKNOWN' }];
+    await ready(); const read = button('Read retained outcome fixture-'); if (!read) throw new Error('Missing original observation control'); await click(read); await settle(20);
+    expect(mutations).toEqual([{ path: '/api/embermend/api/v1/jobs/fixture-held-job/reconcile', body: {} }]);
+    await clearView(); mutations = []; kind = 'coordinator'; await ready(); expect(button('Read retained outcome fixture-')).toBeUndefined(); expect(mutations).toHaveLength(0);
+  });
+  it('does not let jobs:recover start a recovery plan', async () => {
+    accessPermissions.push('jobs:recover'); row.status = 'authorized'; const action = row.plan.actions[0]; if (!action) throw new Error('Missing fixture action'); action.class = 'recovery'; action.version = 'execution-settle.v1';
+    await ready(); expect(button('Start authorized work')).toBeUndefined();
+  });
   it('requires recovery permission before offering to start a recovery plan', async () => {
     row.status = 'authorized'; const action = row.plan.actions[0]; if (!action) throw new Error('Missing fixture action'); action.class = 'recovery'; action.version = 'execution-settle.v1';
     await ready(); expect(button('Start authorized work')).toBeUndefined(); await clearView(); accessPermissions.push('recover'); await ready(); expect(button('Start authorized work')).toBeDefined();
