@@ -56,6 +56,7 @@ import { AuthLimitsStrip } from './components/auth-limits-strip';
 import { Breadcrumb } from './components/breadcrumb';
 import { SidebarNav } from './components/sidebar-nav';
 import { SetupNudge } from './components/setup-nudge';
+import { ThemeMenu } from './components/theme-menu';
 import { initials } from './lib/format';
 import { RelativeTime } from './components/relative-time';
 import { Button, buttonClass } from '@ui';
@@ -969,6 +970,7 @@ function Shell({
                   {refreshing ? <span className="spinner" /> : <Icon.Refresh aria-hidden="true" />}
                 </button>
               ) : null}
+              <ThemeMenu />
               <SetupNudge user={user} onOpen={() => navigate('setup')} />
               <ViewBoundary quiet label="Inbox bell">
                 <Suspense fallback={null}>

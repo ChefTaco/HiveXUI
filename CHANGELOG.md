@@ -2,6 +2,34 @@
 
 ## [Unreleased]
 
+### Upgrade notes
+
+- Viewers whose operating system prefers a light color scheme now see the light theme by default.
+  The theme button in the top bar (System, Light, Dark) pins either theme in that browser. No
+  configuration or product change; downgrading drops the light theme and the stored choice is
+  ignored.
+- The image serves a new static file, `/theme-boot.js`, loaded by `index.html` before the app. An
+  ingress that allows only listed paths must allow it; the CSP is unchanged (`script-src 'self'`).
+
+### Added
+
+- A light theme. It follows `prefers-color-scheme` unless the viewer picks Light or Dark in the new
+  theme menu in the top bar (also in the Cindertrace recovery shell); the choice is kept in this
+  browser and follows other open tabs. It uses the dark theme's cyan and magenta deepened for paper-
+  white surfaces, quieter glow and backdrop and no scanlines, and has its own `prefers-contrast:
+  more` override. The dark theme is unchanged. Choices are listed in the README's "Theme" section.
+- Token contrast tests run for both themes, with and without more contrast, and the accessibility
+  suite (`npm run e2e:a11y`) runs every page in the dark and the light theme, with a spec for the
+  theme menu, the stored choice and the theme being set before the app loads.
+- `Menu` items take `checked` (a single-choice menu of radio items), and `Menu` takes `iconOnly`.
+
+### Fixed
+
+- The real-stack end-to-end specs sign in with the exact "Sign in" button, which the "Sign in with
+  a passkey" button had made ambiguous, so every UI scenario failed at sign-in in the nightly run.
+  The nightly run sets two-minute access tokens (`STUDIO_E2E_ACCESS_TTL=120`), so the token renewal
+  spec waits minutes instead of fifteen; the harness pins the dark theme for its screenshots.
+
 ## [0.16.0] - 2026-11-28
 
 ### Upgrade notes

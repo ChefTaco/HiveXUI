@@ -5,8 +5,9 @@ const tokensSource = readFileSync(new URL('./tokens.css', import.meta.url), 'utf
 
 type Rgb = readonly [number, number, number, number];
 
-function block(selector: string): Map<string, string> {
-  const start = tokensSource.indexOf(`${selector} {`);
+/** The declarations of the first `selector {` block at or after `from`. */
+function block(selector: string, from = 0): Map<string, string> {
+  const start = tokensSource.indexOf(`${selector} {`, from);
   if (start < 0) throw new Error(`Missing ${selector}`);
   const body = tokensSource.slice(start, tokensSource.indexOf('\n}', start));
   const tokens = new Map<string, string>();
@@ -15,6 +16,17 @@ function block(selector: string): Map<string, string> {
 }
 
 const tokens = block(':root');
+const LIGHT = ":root[data-theme='light']";
+const light = new Map([...tokens, ...block(LIGHT)]);
+const MORE = '@media (prefers-contrast: more) {';
+const moreDark = tokensSource.indexOf(MORE);
+const moreLight = tokensSource.indexOf(MORE, moreDark + 1);
+/** Each theme with more contrast: its own tokens with the override on top. */
+const more = {
+  dark: { overrides: block('  :root', moreDark), base: tokens },
+  light: { overrides: block(`  ${LIGHT}`, moreLight), base: light },
+};
+const THEMES = { dark: tokens, light } as const;
 
 function parse(value: string): Rgb {
   const hex = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(value);
@@ -42,8 +54,8 @@ function contrast(a: Rgb, b: Rgb): number {
 const SOLID = ['--surface-sunken', '--surface-page', '--surface', '--surface-raised', '--surface-hover'];
 const STATUS = ['--success', '--warning', '--danger', '--info', '--signal'];
 
-describe('theme contrast', () => {
-  const color = (name: string) => parse(tokens.get(name)!);
+describe.each(Object.keys(THEMES) as (keyof typeof THEMES)[])('the %s theme\'s contrast', (theme) => {
+  const color = (name: string) => parse(THEMES[theme].get(name)!);
   it.each(SOLID.flatMap((surface) => ['--text-strong', '--text', '--text-muted'].map((text) => [text, surface] as const)))('%s on %s is AA', (text, surface) => {
     expect(contrast(color(text), color(surface))).toBeGreaterThanOrEqual(4.5);
   });
@@ -76,12 +88,24 @@ describe('the theme', () => {
     const base = readFileSync(new URL('./base.css', import.meta.url), 'utf8');
     expect(base).toMatch(/prefers-reduced-motion: reduce[\s\S]*animation: none !important/);
   });
-  it('is one set of tokens, dark whatever the operating system prefers', () => {
-    // The second :root is the more-contrast override of the same theme.
-    expect(tokensSource.match(/:root\b/g)).toHaveLength(2);
+  it('is a dark set of tokens, a light one, and a more-contrast override of each', () => {
+    expect(tokensSource.match(/^\s*:root(?:\[data-theme='light'\])? \{/gm)).toHaveLength(4);
     expect(tokensSource).toMatch(/@media \(prefers-contrast: more\) \{\n  :root \{/);
-    expect(tokensSource).not.toMatch(/prefers-color-scheme|data-theme/);
-    expect(tokensSource).toMatch(/^\s*color-scheme: dark;$/m);
+    expect(tokensSource).toMatch(/@media \(prefers-contrast: more\) \{\n  :root\[data-theme='light'\] \{/);
+    expect(tokensSource).toMatch(/^:root \{\n  color-scheme: dark;$/m);
+    expect(tokensSource).toMatch(/^:root\[data-theme='light'\] \{\n  color-scheme: light;$/m);
+    // The operating system's choice is resolved in script (src/lib/theme.ts), so one block per theme.
+    expect(tokensSource).not.toMatch(/prefers-color-scheme/);
+  });
+  it('gives the light theme only tokens the dark theme defines, and every color one', () => {
+    const own = block(LIGHT);
+    expect([...own.keys()].filter((name) => !tokens.has(name))).toEqual([]);
+    const colors = [...tokens.entries()].filter(([, value]) => /^(?:#|rgb\()/.test(value)).map(([name]) => name);
+    expect(colors.filter((name) => !own.has(name))).toEqual([]);
+  });
+  it('has no scanlines or heading glow in the light theme', () => {
+    expect(light.get('--backdrop-scanline')).toBe('transparent');
+    expect(light.get('--heading-glow')).toBe('none');
   });
   it('uses meaning, not hue, for every token name', () => {
     const hue = /amber|teal|coral|sky|violet|red|green|blue|gold|cyan|magenta|neon/;
@@ -89,14 +113,12 @@ describe('the theme', () => {
   });
 });
 
-describe('the more-contrast theme', () => {
-  const start = tokensSource.indexOf('@media (prefers-contrast: more)');
-  const body = tokensSource.slice(start, tokensSource.indexOf('\n}', tokensSource.indexOf(':root {', start)));
-  const more = new Map(tokens);
-  for (const match of body.matchAll(/^\s*(--[\w-]+):\s*([^;]+);/gm)) more.set(match[1]!, match[2]!.trim());
-  const color = (name: string) => parse(more.get(name)!);
+describe.each(['dark', 'light'] as const)('the %s theme with more contrast', (theme) => {
+  const { overrides, base } = more[theme];
+  const merged = new Map([...base, ...overrides]);
+  const color = (name: string) => parse(merged.get(name)!);
   it('overrides only tokens the theme defines', () => {
-    expect([...body.matchAll(/^\s*(--[\w-]+):/gm)].map((match) => match[1]).filter((name) => !tokens.has(name!))).toEqual([]);
+    expect([...overrides.keys()].filter((name) => !tokens.has(name))).toEqual([]);
   });
   it.each(SOLID.flatMap((surface) => ['--text', '--text-muted'].map((text) => [text, surface] as const)))('%s on %s reaches 7:1', (text, surface) => {
     expect(contrast(color(text), color(surface))).toBeGreaterThanOrEqual(7);
@@ -105,7 +127,14 @@ describe('the more-contrast theme', () => {
     expect(contrast(color('--border-strong'), color(surface))).toBeGreaterThanOrEqual(4.5);
   });
   it('drops the backdrop behind the text', () => {
-    expect(['--backdrop-wash', '--backdrop-grid', '--backdrop-scanline'].map((name) => more.get(name))).toEqual(['transparent', 'transparent', 'transparent']);
+    expect(['--backdrop-wash', '--backdrop-grid', '--backdrop-scanline'].map((name) => merged.get(name))).toEqual(['transparent', 'transparent', 'transparent']);
+  });
+});
+
+describe('the light theme backdrop', () => {
+  it('hides the scanlines', () => {
+    const base = readFileSync(new URL('./base.css', import.meta.url), 'utf8');
+    expect(base).toMatch(/:root\[data-theme='light'\] \.console-scanlines \{\n  display: none;/);
   });
 });
 

@@ -3,25 +3,33 @@
 HiveXUI is the single UI for Hive:Magnus products, so every page shares one set of
 tokens and components. This is how a page, new or ported, adopts them.
 
-There is one theme for now: the Magnus look. Near-black surfaces, neon cyan and magenta,
-saturated status colors that glow, a faint grid, terminal breadcrumbs, and display headings in
-uppercase mono. `tokens.css` has a single `:root` block, the UI sets `color-scheme: dark`,
-and nothing follows the operating system's color scheme or reads a stored preference. Body text
-stays in the sans and meets WCAG AA: drama belongs in headings, status, data and focal widgets, not
-paragraphs.
+There are two themes with the same voice. Dark is the Magnus look: near-black surfaces, neon cyan
+and magenta, saturated status colors that glow, a faint grid, scanlines, terminal breadcrumbs, and
+display headings in uppercase mono. Light is the same cyan and magenta deepened to read as text on
+cool paper-white, with glow turned down to a tint, no heading glow and no scanlines. Body text stays
+in the sans and meets WCAG AA in both: drama belongs in headings, status, data and focal widgets,
+not paragraphs.
 
-Two accessibility preferences adjust the same theme. `prefers-contrast: more` overrides a few
-tokens in `tokens.css` (secondary text and outlines at 7:1 and 4.5:1, no glow, wash, grid or
-scanlines; checked in `tokens.test.ts`). Under `forced-colors: active` (`base.css`) the backdrop
-and scanlines are hidden and state carried only by a tint, such as the current page in the
-sidebar, a tab or a toggle, gets an outline or fill in a system color.
+`tokens.css` holds the dark tokens in `:root` and the light ones in `:root[data-theme='light']`.
+`src/lib/theme.ts` owns the choice: it follows `prefers-color-scheme` unless the viewer picked
+Light or Dark in the top bar's theme menu (kept in `localStorage` as `hivexui-theme`), and sets
+`data-theme` on `<html>`. `public/theme-boot.js` applies the same rule before the first paint, so a
+light page does not flash dark. Components never branch on the theme; canvas and terminal code that
+paints with resolved colors re-reads them when `useTheme()` changes. `theme-guard.test.ts` keeps
+`prefers-color-scheme`, `data-theme` and the storage key out of every other file, and there are no
+`dark:` variants.
 
-Tokens stay semantic so a light theme can come back without touching components: colors are named
-for what they mean, and the look of headings, labels, navigation and controls is itself a set of
-tokens (`--heading-*`, `--panel-title-*`, `--label-*`, `--nav-*`, `--control-*`, `--data-font`,
-`--glow-text-strength`, `--glow-mark-radius`, `--backdrop-*`). To add a theme, add a second token
-block, a way to choose it, and its contrast run in `tokens.test.ts`; `theme-guard.test.ts` forbids
-theme switches until then, so remove that check with it.
+Two accessibility preferences adjust either theme. `prefers-contrast: more` overrides a few tokens
+per theme in `tokens.css` (secondary text and outlines at 7:1 and 4.5:1, no glow, wash, grid or
+scanlines). Under `forced-colors: active` (`base.css`) the backdrop and scanlines are hidden and
+state carried only by a tint, such as the current page in the sidebar, a tab or a toggle, gets an
+outline or fill in a system color. `tokens.test.ts` checks contrast for each theme with and
+without more contrast, and `npm run e2e:a11y` runs every page in both themes.
+
+Colors are named for what they mean, and the look of headings, labels, navigation and controls is
+itself a set of tokens (`--heading-*`, `--panel-title-*`, `--label-*`, `--nav-*`, `--control-*`,
+`--data-font`, `--glow-text-strength`, `--glow-mark-radius`, `--backdrop-*`). A new color token
+needs a value in both theme blocks; the tests list one that is missing.
 
 ## Where things live
 
@@ -166,5 +174,6 @@ which also keeps its case, so names read as written.
 - Spell `className="btn"`, use the `page-head` class, wrap a table in a bare `table-wrap` or call
   `confirm()`. `consistency-guard.test.ts` lists each by file.
 - Give two pages the same name. Qualify it with the product, such as Fleet audit or Identity audit.
-- Add a theme switch, a `dark:` variant or a query on the operating system's color scheme. There is one theme for now.
-- Use a color pair that fails WCAG AA. `tokens.test.ts` checks this; add new pairs there.
+- Branch on the theme in a component, add a `dark:` variant or query the operating system's color
+  scheme outside `src/lib/theme.ts`. Give the token a value in both theme blocks instead.
+- Use a color pair that fails WCAG AA in either theme. `tokens.test.ts` checks this; add new pairs there.

@@ -12,6 +12,7 @@ import { Badge, Button, IconButton } from '@ui';
 import { cn } from '@lib/cn';
 import { formatTime } from '@lib/format';
 import { readThemeColors } from '@lib/theme-colors';
+import { useTheme } from '@lib/theme';
 import { createTerminalGateway, type TerminalGateway } from './gateway';
 import { endedNotice } from './messages';
 import { createTerminalSession, type TerminalPhase, type TerminalView } from './session';
@@ -149,6 +150,12 @@ export default function TerminalPanel({ nodeId, nodeName, onClose, createGateway
       stop();
     };
   }, [nodeId, attempt, createGateway]);
+
+  // A theme change while the terminal is open repaints it in the new colors.
+  const theme = useTheme();
+  useEffect(() => {
+    if (terminal.current) terminal.current.options.theme = terminalTheme();
+  }, [theme]);
 
   useEffect(() => {
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;

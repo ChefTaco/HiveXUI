@@ -17,6 +17,6 @@ export async function signInPage(page: Page, path = '/'): Promise<void> {
   await page.goto(origin + path);
   await page.getByLabel('Username').fill(admin.username);
   await page.getByRole('textbox', { name: 'Password', exact: true }).fill(admin.password);
-  await page.getByRole('button', { name: /sign in/i }).click();
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page.getByLabel('Username')).toHaveCount(0, { timeout: 30_000 });
 }
