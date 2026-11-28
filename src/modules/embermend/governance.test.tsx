@@ -22,7 +22,23 @@ const entities = [
 ];
 const auditRecord = (n: number) => ({ id: `embermend:audit:${n}`, product: 'embermend', occurredAt: '2026-11-20T00:00:00.000Z', action: 'policy.revised', outcome: 'success', actor: { type: 'user', id: 'operator' }, details: { revision: n } });
 
+const scheduled = (id: string, kind: 'assessment' | 'vulnerabilities', enabled = true) => ({
+  id,
+  scope,
+  kind,
+  payload: kind === 'assessment'
+    ? { id, scope, targetIds: ['fixture-node'], profileId: 'ubuntu-baseline', profileVersion: '1.2.0', deadline: '2099-01-01T03:00:00.000Z' }
+    : { id, scope, targetId: 'fixture-node', kind: 'ubuntu', imageRef: null, deadline: '2099-01-01T03:00:00.000Z' },
+  intervalSeconds: 86400,
+  nextAt: '2099-01-01T02:00:00.000Z',
+  enabled,
+});
+type Scheduled = ReturnType<typeof scheduled>;
+
 let posted: { path: string; body: unknown }[] = [];
+/** Schedules the fake Embermend lists (two per page), or null for a release without `GET /schedules`. */
+let stored: Scheduled[] | null = [];
+let scheduleReads: string[] = [];
 let refusal: { path: string; code: string; status: number } | null = null;
 let jobReads = 0;
 beforeEach(() => {
@@ -30,6 +46,8 @@ beforeEach(() => {
   posted = [];
   refusal = null;
   jobReads = 0;
+  stored = [];
+  scheduleReads = [];
   api.mockImplementation(async (path, init) => {
     const route = path.replace('/api/embermend/api/v1/', '');
     if (init?.method === 'POST') {
@@ -38,7 +56,18 @@ beforeEach(() => {
       if (refusal && route.startsWith(refusal.path)) return Response.json({ error: refusal.code }, { status: refusal.status });
       if (route === 'scans') return Response.json({ jobId: 'scan-job' }, { status: 202 });
       if (route.endsWith('/cancel')) return Response.json({ cancellationRequested: true });
+      if (route === 'schedules' && stored) stored = [...stored.filter((item) => item.id !== (body as Scheduled).id), body as Scheduled].sort((a, b) => a.id.localeCompare(b.id));
       return Response.json({ id: (body as { id?: string }).id ?? 'fixture' }, { status: 201 });
+    }
+    if (route.startsWith('schedules')) {
+      scheduleReads.push(route);
+      if (!stored) return Response.json({ error: 'NOT_FOUND' }, { status: 404 });
+      const query = new URL(path, 'https://console.example.com').searchParams;
+      const matching = stored.filter((item) => (!query.get('kind') || item.kind === query.get('kind')) && (!query.get('enabled') || String(item.enabled) === query.get('enabled')));
+      const after = query.get('after');
+      const rest = after ? matching.filter((item) => item.id > after) : matching;
+      const page = rest.slice(0, 2);
+      return Response.json({ data: page, nextCursor: rest.length > 2 ? page.at(-1)!.id : null });
     }
     if (route === 'policies') return Response.json([policy]);
     if (route === 'profile-assignments') return Response.json([assignment]);
@@ -218,20 +247,88 @@ describe('Embermend profiles', () => {
 });
 
 describe('Embermend schedules', () => {
-  it('needs both the operator policy permission and assess', async () => {
-    view = await mount(<SchedulesPanel access={access(['read', 'assess'])} reload={0} />);
+  it('lists schedules to anyone with read; only an operator with policy and assess may change them', async () => {
+    stored = [scheduled('nightly-baseline', 'assessment'), scheduled('weekly-packages', 'vulnerabilities', false)];
+    view = await mount(<SchedulesPanel access={access(['assess'])} reload={0} />);
     await settle(10);
     expect(document.body.textContent).toBe('');
+    expect(scheduleReads).toEqual([]);
     await view.unmount();
-    view = await mount(<SchedulesPanel access={access(['read', 'assess', 'policy'], 'coordinator')} reload={0} />);
+    for (const [permissions, kind] of [[['read', 'assess'], 'operator'], [['read', 'assess', 'policy'], 'coordinator']] as const) {
+      view = await mount(<SchedulesPanel access={access([...permissions], kind)} reload={0} />);
+      await settle(10);
+      const list = document.querySelector('[aria-label="Schedules"]');
+      expect(list?.textContent).toContain('nightly-baseline · Profile assessment');
+      expect(list?.textContent).toContain('Embermend assesses fixture-node against ubuntu-baseline 1.2.0');
+      expect(list?.textContent).toContain('weekly-packages · Vulnerability check');
+      expect(list?.textContent).toContain('disabled');
+      expect(button('Disable nightly-baseline')).toBeUndefined();
+      expect(button('Enable weekly-packages')).toBeUndefined();
+      expect(document.body.textContent).not.toContain('Configure a schedule');
+      await view.unmount();
+    }
+    view = undefined;
+  });
+
+  it('filters by work and state and pages through the list', async () => {
+    stored = [scheduled('a-nightly', 'assessment'), scheduled('b-packages', 'vulnerabilities'), scheduled('c-nightly', 'assessment', false), scheduled('d-nightly', 'assessment')];
+    view = await mount(<SchedulesPanel access={access(['read'])} reload={0} />);
     await settle(10);
-    expect(document.body.textContent).toBe('');
+    const ids = () => [...document.querySelectorAll('[aria-label="Schedules"] li strong')].map((item) => item.textContent?.split(' · ')[0]);
+    expect(ids()).toEqual(['a-nightly', 'b-packages']);
+    await click(button('Show more schedules'));
+    await settle(10);
+    expect(ids()).toEqual(['a-nightly', 'b-packages', 'c-nightly', 'd-nightly']);
+    expect(button('Show more schedules')).toBeUndefined();
+    expect(scheduleReads.at(-1)).toBe('schedules?limit=50&after=b-packages');
+    await choose(field('Show work'), 'assessment');
+    await settle(10);
+    await choose(field('Show state'), 'false');
+    await settle(10);
+    expect(scheduleReads.at(-1)).toBe('schedules?limit=50&kind=assessment&enabled=false');
+    expect(ids()).toEqual(['c-nightly']);
+    await choose(field('Show work'), 'scan');
+    await settle(10);
+    expect(document.body.textContent).toContain('No schedule in your scope matches.');
+  });
+
+  it('says so when no schedule is configured', async () => {
+    view = await mount(<SchedulesPanel access={access(['read'])} reload={0} />);
+    await settle(10);
+    expect(document.body.textContent).toContain('No schedule is configured in your scope.');
+  });
+
+  it('enables a disabled schedule from the list', async () => {
+    stored = [scheduled('weekly-packages', 'vulnerabilities', false)];
+    view = await mount(<SchedulesPanel access={access(['read', 'assess', 'policy'])} reload={0} />);
+    await settle(10);
+    await click(button('Enable weekly-packages'));
+    expect(dialog()?.textContent).toContain('Embermend checks fixture-node for known vulnerabilities (Ubuntu packages)');
+    await confirm('Enable schedule');
+    await settle(10);
+    expect(posted[0]).toEqual({ path: 'schedules', body: { ...scheduled('weekly-packages', 'vulnerabilities'), enabled: true } });
+    expect(button('Disable weekly-packages')).toBeDefined();
+  });
+
+  it('shows the schedules configured here against an Embermend without the list route', async () => {
+    stored = null;
+    view = await mount(<SchedulesPanel access={access(['read', 'assess', 'policy'])} reload={0} />);
+    await settle(10);
+    expect(document.body.textContent).toContain('This Embermend does not list schedules yet');
+    expect(document.querySelector('[role="alert"]')).toBeNull();
+    await type(field('Schedule ID'), 'nightly-baseline');
+    await choose(field('Assigned profile'), 'assignment-1');
+    await type(field('First run'), '2099-01-01T02:00');
+    await click(button('Save schedule'));
+    await confirm('Save schedule');
+    await settle(10);
+    expect(document.querySelector('[aria-label="Schedules configured here"]')?.textContent).toContain('nightly-baseline · Profile assessment');
   });
 
   it('configures a recurring profile assessment, then disables it by its ID', async () => {
     view = await mount(<SchedulesPanel access={access(['read', 'assess', 'policy'])} reload={0} />);
     await settle(10);
-    expect(document.body.textContent).toContain('Embermend does not list schedules');
+    expect(document.body.textContent).toContain('No schedule is configured in your scope.');
     await type(field('Schedule ID'), 'nightly-baseline');
     await choose(field('Assigned profile'), 'assignment-1');
     expect((checkbox('fixture-node') as HTMLInputElement).checked).toBe(true);
@@ -241,11 +338,15 @@ describe('Embermend schedules', () => {
     expect(dialog()?.textContent).toContain('assesses fixture-node against ubuntu-baseline 1.2.0');
     await confirm('Save schedule');
     expect(posted[0]).toMatchObject({ path: 'schedules', body: { id: 'nightly-baseline', scope, kind: 'assessment', intervalSeconds: 86400, enabled: true, payload: { id: 'nightly-baseline', scope, targetIds: ['fixture-node'], profileId: 'ubuntu-baseline', profileVersion: '1.2.0' } } });
-    expect(document.querySelector('[aria-label="Schedules configured here"]')?.textContent).toContain('nightly-baseline · Profile assessment');
+    await settle(10);
+    // The list is read again after the change, so it shows what Embermend stored.
+    expect(document.querySelector('[aria-label="Schedules"]')?.textContent).toContain('nightly-baseline · Profile assessment');
     await click(button('Disable nightly-baseline'));
     await confirm('Disable schedule');
+    await settle(10);
     expect(posted[1]).toMatchObject({ path: 'schedules', body: { id: 'nightly-baseline', enabled: false, intervalSeconds: 86400 } });
-    expect(document.querySelector('[aria-label="Schedules configured here"]')?.textContent).toContain('disabled');
+    expect(document.querySelector('[aria-label="Schedules"]')?.textContent).toContain('disabled');
+    expect(button('Enable nightly-baseline')).toBeDefined();
   });
 
   it('keeps the interval within what Embermend accepts and checks the work it schedules', () => {

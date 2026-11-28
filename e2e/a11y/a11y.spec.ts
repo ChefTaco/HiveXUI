@@ -119,6 +119,8 @@ test('the Embermend policy, profile, schedule and scan forms have no serious or 
   await installMocks(page);
   await page.goto('/?page=embermend', { waitUntil: 'networkidle' });
   await expect(page.getByText('lab-file-modes · revision 2')).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Schedules', exact: true })).toContainText('weekly-packages · Vulnerability check');
+  await expect(page.getByRole('button', { name: 'Show more schedules' })).toBeVisible();
   for (const summary of ['Define or revise a policy', 'Publish a profile version', 'Assign a profile to targets', 'Configure a schedule', 'Scan a repository revision']) await page.getByText(summary, { exact: true }).click();
   await page.getByRole('combobox', { name: 'Source binding' }).selectOption('binding-1');
   await expect(page.getByRole('button', { name: 'Export audit records' })).toBeVisible();

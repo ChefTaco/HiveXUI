@@ -18,7 +18,9 @@
   that release's refusal, and nothing else changes:
   - Embermend **Auto-remediation policies**, profile publishing and assignment, **Schedules** and
     **Source scans** use routes every Embermend release serves. **Audit records** needs Embermend
-    0.3.0 and the `audit:read` permission.
+    0.3.0 and the `audit:read` permission. The **Schedules** list needs the Embermend release after
+    0.6.1 (`GET /schedules`). Against 0.6.1 or earlier, the panel says Embermend does not list
+    schedules yet and shows only those configured since the page opened.
   - The raw HiveSkills release upload needs HiveSkills 1.10.0. HiveXUI reads the registry's version
     (`GET /admin/updates`) and keeps the JSON upload, capped at 48 MiB, for an older registry.
 - No migrations and no `runtime.json` change.
@@ -57,11 +59,13 @@
     JSON, checked against the contract as you type (`POST /profiles`; a published version never
     changes), and assign a profile to targets, optionally replacing an earlier assignment
     (`POST /profile-assignments`).
-  - **Schedules** (the operator `policy` and `assess` permissions): a recurring profile assessment,
-    Ubuntu or container image vulnerability check, or source scan, every 5 minutes to 30 days from a
-    chosen first run (`POST /schedules`). Embermend has no route that lists schedules, so the panel
-    shows those configured since the page opened, with **Disable**; configuring an existing schedule
-    ID again changes or stops it.
+  - **Schedules**: anyone with `read` sees the schedules in their scope (`GET /schedules`, 50 a
+    page with **Show more schedules**). Each entry shows its work, interval, next run and whether it
+    is enabled, and **Show work** and **Show state** filter the list. With the operator `policy` and
+    `assess` permissions you can configure a recurring profile assessment, an Ubuntu or container
+    image vulnerability check, or a source scan, every 5 minutes to 30 days from a chosen first run
+    (`POST /schedules`). You can also **Disable** or **Enable** a listed schedule. The list is read
+    again after every change. Configuring an existing schedule ID again replaces it.
   - **Source scans** (the `assess` permission): scan a repository revision through its source
     binding on a worker target, within the binding's paths and model policy (a remote model or
     running repository code only where the binding allows it), then follow the job until it settles
@@ -93,8 +97,10 @@
 
 ### Changed
 
-- Contracts: the Embermend browser contract of Embermend 0.6.1 (`22dd981`, was 0.1.0). It adds the
-  `audit:read` permission, the HiveEvent feed and the HiveAuditRecord export. HiveXUI reads the
+- Contracts: the Embermend browser contract of Embermend main after 0.6.1 (`fc17798`, was 0.1.0). It
+  adds the `audit:read` permission, the HiveEvent feed, the HiveAuditRecord export, the
+  `jobs:recover` permission and the `GET /schedules` page (`schedulePageSchema`,
+  `scheduleFilterSchema`). HiveXUI reads the
   permissions `GET /access` answers as names, so a newer Embermend that grants a permission this
   contract does not list yet no longer hides your access.
 - Contracts: the HiveSkills browser contract of HiveSkills 1.11.1 (`4015f21`, was main after 1.9.1);
