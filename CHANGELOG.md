@@ -122,6 +122,12 @@
   The nightly run sets two-minute access tokens (`STUDIO_E2E_ACCESS_TTL=120`), so the token renewal
   spec waits minutes instead of fifteen; the harness pins the dark theme for its screenshots.
 
+### Security
+
+- The Proser card treats a `browserPrefix` that starts with `//` or `/\` as no route, so it never
+  fetches a protocol-relative URL on another origin. The Registry contract's path rule still
+  accepts a leading `//`; the page's CSP already blocked such a request.
+
 ## [0.16.0] - 2026-11-28
 
 ### Upgrade notes
