@@ -48,10 +48,26 @@ Synthetic browser renders do not establish backend authorization or workflow par
 
 ## Theme
 
-There is one dark theme for now, and the UI does not follow the operating system's color scheme
-or keep a preference. It does follow `prefers-contrast: more` (brighter secondary text and
-outlines, no glow or backdrop) and forced colors. Tokens stay semantic so a light theme can return
-without touching components.
+The UI has a dark and a light theme. By default it follows the operating system's
+`prefers-color-scheme`; the theme button in the top bar (System, Light, Dark) pins one, and the
+choice is remembered in that browser. Dark is the Magnus look: near-black surfaces, neon cyan and
+magenta, glowing status colors, a grid and scanlines. Light keeps the same voice (mono uppercase
+headings, corner brackets, the grid) on cool paper-white surfaces:
+
+| Role | Light | Dark |
+| --- | --- | --- |
+| Page, panel, raised surface | `#f3f5f9`, `#fbfcfe`, `#ffffff` | `#000000`, `#06060d`, `#0a0a14` |
+| Text, secondary text | `#1d2032`, `#4f546e` | `#e0e0ec`, `#9496b6` |
+| Accent (actions, links, focus, headings) | deep cyan `#006b7d` | neon cyan `#00e5ff` |
+| Signal (active data, unread counts) | deep magenta `#b0005a` | magenta `#ff006e` |
+| Success, warning, danger, info | `#08702f`, `#8a5300`, `#c4102e`, `#0060a8` | `#00ff41`, `#ffb300`, `#ff1744`, `#00b0ff` |
+
+Light uses the dark theme's hues, deepened until each reads as text at WCAG AA on every surface and
+on its own tint, with white labels on the solid colors. Glow becomes a faint tint, headings do not
+glow, and there are no scanlines; the grid and the wash from the top stay, quieter. Both themes
+follow `prefers-contrast: more` (secondary text at 7:1, stronger outlines, no glow or backdrop) and
+forced colors (no backdrop or scanlines, system colors for state). `tokens.test.ts` checks the
+contrast of every token pair in each theme and the accessibility suite runs every page in both.
 [docs/THEME.md](docs/THEME.md) describes the tokens and components, and how a page adopts them.
 
 ## Build and run

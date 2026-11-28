@@ -13,10 +13,12 @@ import { ToastProvider } from './components/toast';
 import { UpdateBanner } from './components/update-banner';
 import { initializeRuntime } from './lib/runtime';
 import { applyStoredFxLevel } from './lib/motion';
+import { installTheme } from './lib/theme';
 import { installChunkReload } from './lib/chunk-reload';
 import './styles/index.css';
 
 applyStoredFxLevel();
+installTheme();
 // A tab left open across an upgrade asks for chunks the new image no longer has: reload once.
 installChunkReload();
 

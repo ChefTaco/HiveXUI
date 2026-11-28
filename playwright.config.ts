@@ -17,6 +17,8 @@ export default defineConfig({
     browserName: 'chromium',
     viewport: { width: 1440, height: 900 },
     deviceScaleFactor: 2,
+    // The screenshots show the dark theme, as before the light one existed.
+    colorScheme: 'dark',
     ignoreHTTPSErrors: true,
     trace: 'off',
     actionTimeout: 30_000,

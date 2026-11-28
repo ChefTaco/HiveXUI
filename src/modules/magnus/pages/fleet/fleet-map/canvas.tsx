@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { Link2Off } from 'lucide-react';
 import { readThemeColors, type ThemeColors } from '@lib/theme-colors';
+import { useTheme } from '@lib/theme';
 import { cn } from '@lib/cn';
 import { HaloDot, useReducedMotion } from '../../../effects';
 import Link from '../../../navigation';
@@ -106,9 +107,10 @@ export function FleetMapCanvas({ topology, inFlight, selectedNodeId, onSelectNod
   const reduced = useReducedMotion();
   const [colors, setColors] = useState<ThemeColors | null>(null);
 
+  const theme = useTheme();
   useEffect(() => {
     setColors(readThemeColors());
-  }, []);
+  }, [theme]);
 
   useEffect(() => {
     const element = containerRef.current;

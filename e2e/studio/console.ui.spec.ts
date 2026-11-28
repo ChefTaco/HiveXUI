@@ -66,7 +66,7 @@ test('4. signing out and in again returns to the same page', async () => {
   await expect(page.locator('.login-card')).toBeVisible();
   await page.getByLabel('Username').fill(stack().admin.username);
   await page.getByRole('textbox', { name: 'Password', exact: true }).fill(stack().admin.password);
-  await page.getByRole('button', { name: /sign in/i }).click();
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Users', exact: true, level: 2 })).toBeVisible({ timeout: 60_000 });
   expect(new URL(page.url()).searchParams.get('page')).toBe('iam-users');
   await expectNoPageError();

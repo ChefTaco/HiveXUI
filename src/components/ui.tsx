@@ -13,7 +13,7 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react';
-import { AlertCircle, ChevronDown, ChevronLeft, ChevronRight, Search } from 'lucide-react';
+import { AlertCircle, Check, ChevronDown, ChevronLeft, ChevronRight, Search } from 'lucide-react';
 import { cn } from '../lib/cn';
 import { describeApiError } from '../lib/api-error';
 import { STEP_UP_CANCELLED_HINT, STEP_UP_CANCELLED_TITLE, STEP_UP_VERIFIED_MESSAGE, subscribeStepUpOutcome, type StepUpOutcome } from '../lib/step-up-notice';
@@ -1016,6 +1016,8 @@ export interface MenuItem {
   onSelect: () => void;
   disabled?: boolean;
   tone?: 'danger';
+  /** Set on every item to make the menu a single choice: the items become radio items. */
+  checked?: boolean;
 }
 
 /**
@@ -1030,10 +1032,13 @@ export function Menu({
   variant = 'ghost',
   size,
   align = 'end',
+  iconOnly = false,
   className,
 }: PropsWithChildren<{
-  /** The accessible name of the button; also its text when there are no children. */
+  /** The accessible name of the button; also its text unless there are children or iconOnly. */
   label: string;
+  /** Show only the icon on the button, as in the top bar; the label stays its accessible name. */
+  iconOnly?: boolean;
   items: ReadonlyArray<MenuItem>;
   icon?: ReactNode;
   variant?: 'default' | 'primary' | 'ghost';
@@ -1047,7 +1052,7 @@ export function Menu({
   const menuRef = useRef<HTMLDivElement>(null);
   const focusOnOpen = useRef<'first' | 'last'>('first');
   const menuId = useId();
-  const menuItems = () => [...(menuRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)') ?? [])];
+  const menuItems = () => [...(menuRef.current?.querySelectorAll<HTMLButtonElement>('[role^="menuitem"]:not(:disabled)') ?? [])];
 
   useEffect(() => {
     if (!open) return;
@@ -1092,15 +1097,20 @@ export function Menu({
         variant={variant}
         size={size}
         icon={icon}
-        aria-label={children ? label : undefined}
+        aria-label={children || iconOnly ? label : undefined}
+        title={iconOnly ? label : undefined}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
         onClick={() => { focusOnOpen.current = 'first'; setOpen((current) => !current); }}
         onKeyDown={onTriggerKey}
       >
-        {children ?? label}
-        <ChevronDown className="btn-ico" aria-hidden="true" />
+        {iconOnly ? null : (
+          <>
+            {children ?? label}
+            <ChevronDown className="btn-ico" aria-hidden="true" />
+          </>
+        )}
       </Button>
       {open ? (
         <div ref={menuRef} id={menuId} className={cn('ui-menu__list', align === 'start' && 'ui-menu__list--start')} role="menu" aria-label={label} onKeyDown={onMenuKey}>
@@ -1108,7 +1118,8 @@ export function Menu({
             <button
               key={item.id}
               type="button"
-              role="menuitem"
+              role={item.checked === undefined ? 'menuitem' : 'menuitemradio'}
+              aria-checked={item.checked}
               tabIndex={-1}
               className={cn('ui-menu__item', item.tone === 'danger' && 'ui-menu__item--danger')}
               disabled={item.disabled}
@@ -1116,6 +1127,7 @@ export function Menu({
             >
               {item.icon ? <span className="ui-menu__icon" aria-hidden="true">{item.icon}</span> : null}
               {item.label}
+              {item.checked ? <Check className="ui-menu__check" aria-hidden="true" /> : null}
             </button>
           ))}
         </div>
