@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "product": "proser-readiness",
+  "version": 1,
+  "repository": "https://github.com/HiveMagnus/proser",
+  "revision": "d3047988baae092d6e18d1ec2b716b52c37c89a1",
+  "source": "ProserFactory/src/api/readinessView.ts",
+  "sourceSha256": "c4f29e0ee2e70170bc9275b4e9245efc6e7a1c01aa359cb4f02085af8f33b6ce",
+  "sha256": "573838ed7771f065e990da7230a08586783483c639b5a74c63ccae2804eeffeb"
+}

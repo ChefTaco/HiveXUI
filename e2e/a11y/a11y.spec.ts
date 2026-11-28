@@ -126,6 +126,16 @@ test('the Embermend policy, profile, schedule and scan forms have no serious or 
   expect(await scan(page)).toEqual([]);
 });
 
+test('the overview shows the Proser card the Registry lists, with its status and link out', async ({ page }) => {
+  await page.clock.setFixedTime(FIXED_NOW);
+  await installMocks(page);
+  await page.goto('/', { waitUntil: 'networkidle' });
+  const card = page.getByRole('region', { name: 'Proser' });
+  await expect(card.getByText('these are not ready: workers')).toBeVisible();
+  await expect(card.getByRole('link', { name: 'Open Proser' })).toHaveAttribute('href', 'https://proser.example.com');
+  expect(await scan(page)).toEqual([]);
+});
+
 test('the sign-in screen has no serious or critical accessibility violations', async ({ page }) => {
   await page.clock.setFixedTime(FIXED_NOW);
   await installMocks(page, [], { signedOut: true });
