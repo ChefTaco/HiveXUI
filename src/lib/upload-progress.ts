@@ -3,9 +3,9 @@
 // answered as an ordinary Response. Pass it to `createApiFetch`, which still adds the token, the
 // request ID and the step-up handling; nothing here sees a credential.
 //
-// One difference from fetch: XMLHttpRequest always sends same-origin cookies, where the transport
-// asks fetch to omit them. The products HiveXUI uploads to authenticate by the Authorization header
-// first, so a cookie never changes who the upload is from.
+// Differences from fetch: XMLHttpRequest follows redirects itself (see onload), and it always sends
+// same-origin cookies, where the transport asks fetch to omit them. The products HiveXUI uploads to
+// authenticate by the Authorization header first, so a cookie never changes who the upload is from.
 
 /** Bytes sent so far, and the total when the browser knows it. */
 export type UploadProgress = (sent: number, total: number | null) => void;
@@ -42,7 +42,15 @@ export function progressFetch(onProgress: UploadProgress, create: () => XMLHttpR
       xhr.onload = () => {
         done();
         // The transport asks fetch never to follow a redirect; XMLHttpRequest follows it silently, so
-        // an answer from anywhere else is refused the way fetch refuses it.
+        // an answer from anywhere else is refused the way fetch refuses it. Limitation: the refusal
+        // comes only after the browser has followed the redirect. XMLHttpRequest exposes no event
+        // before that (readyState HEADERS_RECEIVED already belongs to the final answer), so a 307 or
+        // 308 has the browser send the archive again, with its headers, to the new address. A
+        // same-origin target is this console's own ingress. A cross-origin one gets nothing unless it
+        // answers the CORS preflight that this non-simple request needs (it carries Authorization and
+        // a gzip content type), because the browser checks the redirected request as a cross-origin
+        // one. Uploads go only to `/api/<product>/` paths, which the suite ingress proxies without
+        // redirecting.
         if (xhr.responseURL && new URL(xhr.responseURL, location.href).href !== new URL(target, location.href).href) {
           reject(new TypeError('The upload was redirected'));
           return;

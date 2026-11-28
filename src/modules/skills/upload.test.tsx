@@ -56,9 +56,10 @@ async function open() {
   await settle(10);
 }
 const field = (label: string) => [...document.querySelectorAll('label')].find((item) => item.querySelector('.field-label')?.textContent?.startsWith(label))?.querySelector('input, textarea');
-async function choose(bytes: Uint8Array<ArrayBuffer>, name = 'demo-1.0.0.tar.gz') {
+async function choose(bytes: Uint8Array<ArrayBuffer>, name = 'demo-1.0.0.tar.gz', size?: number) {
   const input = field('Archive') as HTMLInputElement;
   const file = new File([bytes], name, { type: 'application/gzip' });
+  if (size !== undefined) Object.defineProperty(file, 'size', { value: size });
   Object.defineProperty(input, 'files', { value: [file], configurable: true });
   await act(async () => {
     input.dispatchEvent(new Event('change', { bubbles: true }));
@@ -111,6 +112,31 @@ describe('HiveSkills release upload', () => {
     await settle(10);
     expect(document.querySelector('[role="alert"]')?.textContent).toBe('Enter both the publisher key ID and the signature, or neither.');
     expect(registry.uploadArchive).not.toHaveBeenCalled();
+  });
+
+  it('sends release notes too long for a query string as a JSON upload', async () => {
+    await open();
+    await type(field('Version'), '1.0.0');
+    await type(field('Release notes'), 'é'.repeat(3000));
+    await choose(gzip);
+    await click(button('Upload release'));
+    await settle(20);
+    expect(registry.uploadArchive).not.toHaveBeenCalled();
+    expect(registry.upload).toHaveBeenCalledTimes(1);
+    expect((registry.upload!.mock.calls[0]![1] as { notes: string }).notes).toHaveLength(3000);
+    expect(document.querySelector('[role="status"]')?.textContent).toBe('Immutable release stored; review the digest before promotion.');
+  });
+
+  it('says to shorten long notes when the archive is too large for a JSON upload', async () => {
+    await open();
+    await type(field('Version'), '1.0.0');
+    await type(field('Release notes'), 'é'.repeat(3000));
+    await choose(gzip, 'demo-1.0.0.tar.gz', 49 * 1024 * 1024);
+    await click(button('Upload release'));
+    await settle(10);
+    expect(document.querySelector('[role="alert"]')?.textContent).toBe('These release notes are too long to send with an archive over 48 MiB. Shorten the notes, or the archive to 48 MiB or less.');
+    expect(registry.uploadArchive).not.toHaveBeenCalled();
+    expect(registry.upload).not.toHaveBeenCalled();
   });
 
   it('keeps the JSON upload for a registry older than HiveSkills 1.10.0', async () => {

@@ -136,6 +136,8 @@ interface PolicyDraft {
   requireVerifiedRecovery: boolean;
 }
 const NEW_POLICY = '';
+/** Action classes whose plans Embermend matches against the policy's branches too. */
+const BRANCH_CLASSES: ReadonlySet<ActionClass> = new Set(['repository-write', 'merge', 'prepare', 'build', 'artifact-publish']);
 const blankPolicy = (): PolicyDraft => ({ id: '', enabled: true, classes: [], disruptions: ['none'], actionVersions: '', branches: '', environments: '', notBefore: today(), expires: '', maxTargets: '1', requireVerifiedRecovery: true });
 const draftOf = (policy: Policy): PolicyDraft => ({
   id: policy.id,
@@ -162,7 +164,11 @@ export function policyFrom(draft: PolicyDraft, current: Policy | null, scope: Sc
   if (draft.expires < draft.notBefore) throw new Error('The policy must end on or after the day it starts.');
   const maxTargets = Number(draft.maxTargets);
   if (!Number.isInteger(maxTargets) || maxTargets < 1 || maxTargets > 1000) throw new Error('Allow 1 to 1000 targets per plan.');
+  // Embermend matches a plan only against listed values: a missing or empty list matches nothing.
   const versions = list(draft.actionVersions);
+  if (!versions.length) throw new Error('Name at least one action version the policy allows, such as file-mode.v1.');
+  if (!list(draft.environments).length) throw new Error('Name at least one environment: a plan matches only an environment the policy lists.');
+  if (draft.classes.some((item) => BRANCH_CLASSES.has(item)) && !list(draft.branches).length) throw new Error(`Name at least one branch: ${draft.classes.filter((item) => BRANCH_CLASSES.has(item)).join(', ')} actions match only a listed branch.`);
   // An unchanged day keeps the stored instant, so a revision does not move the window.
   const notBefore = current && dateOf(current.notBefore) === draft.notBefore ? current.notBefore : startOfDay(draft.notBefore);
   const expiresAt = current && dateOf(current.expiresAt) === draft.expires ? current.expiresAt : endOfDay(draft.expires);
@@ -171,7 +177,7 @@ export function policyFrom(draft: PolicyDraft, current: Policy | null, scope: Sc
     revision: (current?.revision ?? 0) + 1,
     scope: current?.scope ?? scope,
     enabled: draft.enabled,
-    ...(versions.length ? { actionVersions: versions } : {}),
+    actionVersions: versions,
     actionClasses: draft.classes,
     branches: list(draft.branches),
     environments: list(draft.environments),
@@ -195,6 +201,8 @@ export function PoliciesPanel({ access, reload }: { access: EmbermendAccess | nu
   const [draft, setDraft] = useState<PolicyDraft>(blankPolicy);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  // The policy just recorded, whose new revision refills the form once it is read back.
+  const [saved, setSaved] = useState<{ id: string; revision: number } | null>(null);
   const [confirmAction, confirmDialog] = useConfirm();
   const current = policies.rows?.find((policy) => policy.id === chosen) ?? null;
   const built = attempt(() => {
@@ -211,7 +219,7 @@ export function PoliciesPanel({ access, reload }: { access: EmbermendAccess | nu
     if (!policy) return;
     const confirmed = await confirmAction({
       title: policy.revision === 1 ? `Create policy ${policy.id}` : `Record revision ${policy.revision} of ${policy.id}`,
-      message: `${policy.enabled ? 'Enabled' : 'Disabled'}. Allows ${policy.actionClasses.join(', ')} with ${policy.disruptions.join(', ')} disruption on up to ${plural(policy.maxTargets, 'target')} per plan, from ${dateOf(policy.notBefore)} until ${dateOf(policy.expiresAt)}${policy.requireVerifiedRecovery ? ', only with verified recovery' : ''}. ${policy.enabled ? 'A matching plan can then be authorized by this policy instead of a separate approval.' : 'No plan can be authorized by it while it is disabled.'}${policy.revision > 1 ? ' Authorizations made under the earlier revision are revoked.' : ''}`,
+      message: `${policy.enabled ? 'Enabled' : 'Disabled'}. Allows ${policy.actionClasses.join(', ')} actions (${(policy.actionVersions ?? []).join(', ')}) in ${policy.environments.join(', ')}${policy.actionClasses.some((item) => BRANCH_CLASSES.has(item)) ? ` on branches ${policy.branches.join(', ')}` : ''}, with ${policy.disruptions.join(', ')} disruption on up to ${plural(policy.maxTargets, 'target')} per plan, from ${dateOf(policy.notBefore)} until ${dateOf(policy.expiresAt)}${policy.requireVerifiedRecovery ? ', only with verified recovery' : ''}. ${policy.enabled ? 'A matching plan can then be authorized by this policy instead of a separate approval.' : 'No plan can be authorized by it while it is disabled.'}${policy.revision > 1 ? ' Authorizations made under the earlier revision are revoked.' : ''}`,
       confirmLabel: policy.revision === 1 ? 'Create policy' : 'Record revision',
       tone: 'warning',
     });
@@ -221,6 +229,7 @@ export function PoliciesPanel({ access, reload }: { access: EmbermendAccess | nu
       await embermendRequest('policies', policy);
       setError('');
       setChosen(policy.id);
+      setSaved({ id: policy.id, revision: policy.revision });
       policies.again();
     } catch (reason) {
       setError(embermendError(reason, 'The policy could not be recorded'));
@@ -228,11 +237,15 @@ export function PoliciesPanel({ access, reload }: { access: EmbermendAccess | nu
       setBusy(false);
     }
   }
-  // Prefill again when the revised policy comes back with its new revision.
+  // Refill the form only when the policy just recorded comes back at its new revision. Any other
+  // reload (Refresh, an observation) leaves edits in progress alone.
   useEffect(() => {
-    const policy = policies.rows?.find((item) => item.id === chosen);
-    if (policy) setDraft(draftOf(policy));
-  }, [policies.rows]);
+    if (!saved) return;
+    const policy = policies.rows?.find((item) => item.id === saved.id && item.revision === saved.revision);
+    if (!policy) return;
+    setDraft(draftOf(policy));
+    setSaved(null);
+  }, [policies.rows, saved]);
   return (
     <Panel title="Auto-remediation policies" eyebrow={policies.rows ? plural(policies.rows.length, 'policy', 'policies') : undefined}>
       {confirmDialog}
@@ -283,13 +296,13 @@ export function PoliciesPanel({ access, reload }: { access: EmbermendAccess | nu
             <Field label="Most targets per plan">
               <TextInput type="number" min={1} max={1000} value={draft.maxTargets} onChange={(maxTargets) => setDraft({ ...draft, maxTargets })} />
             </Field>
-            <Field label="Action versions" hint="Optional, comma-separated, such as file-mode.v1; empty allows every version of the chosen classes">
+            <Field label="Action versions" hint="Comma-separated, such as file-mode.v1; a plan matches only the versions listed">
               <TextInput value={draft.actionVersions} onChange={(actionVersions) => setDraft({ ...draft, actionVersions })} />
             </Field>
-            <Field label="Branches" hint="Comma-separated; empty matches none">
+            <Field label="Branches" hint="Comma-separated; needed for repository, merge, prepare, build and publish actions">
               <TextInput value={draft.branches} onChange={(branches) => setDraft({ ...draft, branches })} />
             </Field>
-            <Field label="Environments" hint="Comma-separated; empty matches none">
+            <Field label="Environments" hint="Comma-separated, such as lab; a plan matches only the environments listed">
               <TextInput value={draft.environments} onChange={(environments) => setDraft({ ...draft, environments })} />
             </Field>
           </div>

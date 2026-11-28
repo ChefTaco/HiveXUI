@@ -53,6 +53,19 @@ export const MAX_ARCHIVE_BYTES = 50 * 1024 * 1024;
 /** A gzip stream starts with these two bytes. */
 export const isGzip = (head: Uint8Array): boolean => head[0] === 0x1f && head[1] === 0x8b;
 
+/**
+ * The longest query string a raw upload sends. The release fields travel in it, and Node (which
+ * HiveSkills runs on) refuses a request whose headers pass 16 KiB with a 431; 8 KiB leaves room for
+ * the token and the other headers. Longer fields, in practice release notes, go as a JSON upload.
+ */
+export const MAX_ARCHIVE_QUERY = 8 * 1024;
+/** The query string a raw upload sends for these release fields, checked against the contract. */
+export function archiveQuery(fields: UploadArchiveQuery): string {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(UploadArchiveQuerySchema.parse(fields))) if (typeof value === 'string' && value) query.set(key, value);
+  return query.toString();
+}
+
 /** The signed-in transport over a progress-reporting request, for one upload. */
 const progressApiFetch = (onProgress: UploadProgress): typeof apiFetch => createApiFetch(progressFetch(onProgress));
 
@@ -135,14 +148,15 @@ export function createSkillsApi(send: typeof apiFetch = apiFetch, uploadVia: (on
      */
     uploadArchive: async (slug: string, archive: Blob, fields: UploadArchiveQuery, options: { onProgress?: UploadProgress; signal?: AbortSignal } = {}) => {
       if (archive.size > MAX_ARCHIVE_BYTES) throw new Error('The archive must be at most 50 MiB.');
-      const query = new URLSearchParams();
-      for (const [key, value] of Object.entries(UploadArchiveQuerySchema.parse(fields))) if (typeof value === 'string' && value) query.set(key, value);
-      const response = await uploadVia(options.onProgress ?? (() => {}))('/api/skills/admin/skills/' + encodeURIComponent(slug) + '/releases?' + query.toString(), {
+      const query = archiveQuery(fields);
+      if (query.length > MAX_ARCHIVE_QUERY) throw new Error('The release notes are too long to send with the raw archive. Shorten them, or upload as JSON.');
+      const response = await uploadVia(options.onProgress ?? (() => {}))('/api/skills/admin/skills/' + encodeURIComponent(slug) + '/releases?' + query, {
         method: 'POST',
         headers: { 'Content-Type': 'application/gzip' },
         body: archive,
         ...(options.signal ? { signal: options.signal } : {}),
       });
+      if (response.status === 431) throw await hiveApiError(response, { trustMessage: false, fallback: 'The registry refused the release fields as too long. Shorten the release notes and upload again.' });
       if (response.status === 413) throw await hiveApiError(response, { trustMessage: false, fallback: 'The archive is larger than this registry accepts (50 MiB).' });
       if (!response.ok) throw await hiveApiError(response, { fallback: 'The registry could not store this release' });
       return parseAnswer(ReleaseSchema, await readJsonAnswer(response, 'HiveSkills', true), 'HiveSkills', true);

@@ -18,7 +18,7 @@ import {
   LoadingRows,
   TableFrame,
 } from '../../components/ui';
-import { isGzip, MAX_ARCHIVE_BYTES, skillsApi as api, type UpdateStatus } from './api';
+import { archiveQuery, isGzip, MAX_ARCHIVE_BYTES, MAX_ARCHIVE_QUERY, skillsApi as api, type UpdateStatus } from './api';
 import { exportAuditRecords } from '../../lib/audit-export';
 import { safeExternalUrl } from '../../lib/external-url';
 import type {
@@ -178,9 +178,22 @@ function Registry({ currentUser }: { currentUser: AdminUser | null }) {
   async function uploadArchive() {
     if (!file || !selected)
       throw Error('Choose a skill and a release archive.');
-    // A registry older than 1.10.0 takes only the JSON upload, whose base64 body caps the archive lower.
-    const raw = rawUploads(updates);
-    const limit = raw ? MAX_ARCHIVE_BYTES : 48 * 1024 * 1024;
+    if ((upload.signature.trim() === '') !== (upload.signatureKeyId.trim() === ''))
+      throw Error('Enter both the publisher key ID and the signature, or neither.');
+    const fields = {
+      version: upload.version,
+      notes: upload.notes,
+      minHermesVersion: upload.minHermesVersion,
+      maxHermesVersion: upload.maxHermesVersion,
+      ...(upload.signature.trim() ? { signatureKeyId: upload.signatureKeyId.trim(), signature: upload.signature.trim() } : {}),
+    };
+    // A registry older than 1.10.0 takes only the JSON upload, whose base64 body caps the archive
+    // lower. Release fields too long for a query string (long notes) go as JSON too.
+    const fitsQuery = archiveQuery(fields).length <= MAX_ARCHIVE_QUERY;
+    const raw = rawUploads(updates) && fitsQuery;
+    const limit = raw ? MAX_ARCHIVE_BYTES : JSON_ARCHIVE_BYTES;
+    if (!fitsQuery && rawUploads(updates) && file.size > limit)
+      throw Error(`These release notes are too long to send with an archive over ${mib(JSON_ARCHIVE_BYTES)}. Shorten the notes, or the archive to ${mib(JSON_ARCHIVE_BYTES)} or less.`);
     if (file.size > limit)
       throw Error(`The archive is ${mib(file.size)}; the registry accepts at most ${mib(limit)}.`);
     const bytes = new Uint8Array(await file.arrayBuffer());
@@ -191,15 +204,6 @@ function Registry({ currentUser }: { currentUser: AdminUser | null }) {
     )
       .map((value) => value.toString(16).padStart(2, '0'))
       .join('');
-    if ((upload.signature.trim() === '') !== (upload.signatureKeyId.trim() === ''))
-      throw Error('Enter both the publisher key ID and the signature, or neither.');
-    const fields = {
-      version: upload.version,
-      notes: upload.notes,
-      minHermesVersion: upload.minHermesVersion,
-      maxHermesVersion: upload.maxHermesVersion,
-      ...(upload.signature.trim() ? { signatureKeyId: upload.signatureKeyId.trim(), signature: upload.signature.trim() } : {}),
-    };
     let release: Release;
     if (raw) {
       const controller = new AbortController();
@@ -384,7 +388,7 @@ function Registry({ currentUser }: { currentUser: AdminUser | null }) {
                     onChange={(event) => setUpload({ ...upload, notes: event })}
                   />
                 </Field>
-                <Field label={`Archive (.tar.gz, up to ${mib(rawUploads(updates) ? MAX_ARCHIVE_BYTES : 48 * 1024 * 1024)})`}>
+                <Field label={`Archive (.tar.gz, up to ${mib(rawUploads(updates) ? MAX_ARCHIVE_BYTES : JSON_ARCHIVE_BYTES)})`}>
                   <input
                     type="file"
                     accept=".tar.gz,.tgz,application/gzip"
@@ -815,6 +819,8 @@ export function RegistryRelease({ status }: { status: UpdateStatus }) {
   );
 }
 
+/** The largest archive the JSON upload carries: its base64 body stays under HiveSkills' 70 MiB JSON limit. */
+const JSON_ARCHIVE_BYTES = 48 * 1024 * 1024;
 /** A size in MiB with one decimal, as the upload limit is stated. */
 export function mib(bytes: number): string {
   return `${Math.round((bytes / (1024 * 1024)) * 10) / 10} MiB`;

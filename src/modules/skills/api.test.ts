@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { createSkillsApi, MAX_ARCHIVE_BYTES } from './api';
+import { archiveQuery, createSkillsApi, MAX_ARCHIVE_BYTES, MAX_ARCHIVE_QUERY } from './api';
 import { rawUploads } from './index';
 describe('generated registry contract client', () => {
   it('uses the direct resource API and preserves immutable upload bytes', async () => {
@@ -105,6 +105,16 @@ describe('product-owned write bounds',()=>{
     await expect(api.uploadArchive('fixture', new Blob(['x']), { version: '1.0.0', archiveBase64: 'eA==' } as never)).rejects.toThrow();
     expect(send).not.toHaveBeenCalled();
     await expect(api.uploadArchive('fixture', new Blob(['x']), { version: '1.0.0' })).rejects.toThrow('The archive is larger than this registry accepts (50 MiB).');
+  });
+  it('keeps the release fields within a query string the registry accepts, and words a 431', async () => {
+    const send = vi.fn<typeof fetch>().mockResolvedValue(new Response('', { status: 431 }));
+    const api = createSkillsApi(vi.fn<typeof fetch>(), () => send);
+    // 3000 characters of notes is within the contract, but percent-encoded it is 18,000 bytes.
+    const notes = 'é'.repeat(3000);
+    expect(archiveQuery({ version: '1.0.0', notes }).length).toBeGreaterThan(MAX_ARCHIVE_QUERY);
+    await expect(api.uploadArchive('fixture', new Blob(['x']), { version: '1.0.0', notes })).rejects.toThrow('The release notes are too long to send with the raw archive.');
+    expect(send).not.toHaveBeenCalled();
+    await expect(api.uploadArchive('fixture', new Blob(['x']), { version: '1.0.0', notes: 'short' })).rejects.toThrow('The registry refused the release fields as too long.');
   });
   it('uploads raw archives to HiveSkills 1.10.0 and later, and to a registry that reports no version', () => {
     expect(rawUploads(null)).toBe(true);

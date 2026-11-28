@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act } from 'react';
+import { act, useState } from 'react';
 import { button, click, dialog, mount, settle, stubBrowser, type, type Mounted } from '../magnus/test-dom';
 import type { EmbermendAccess } from './api';
 import { AssignmentsPanel } from './operations';
@@ -12,7 +12,7 @@ vi.mock('../../lib/transport', () => ({ apiFetch: api }));
 const scope = { installationId: 'fixture', applicationIds: ['fixture-app'], targetIds: ['fixture-node', 'fixture-worker'] };
 const provenance = { source: 'magnus', assurance: 'established', evidenceIds: [], observedAt: '2026-11-20T00:00:00.000Z' };
 const commit = 'c'.repeat(40);
-const policy = { id: 'lab-file-modes', revision: 2, scope, enabled: true, actionClasses: ['host-change'], branches: [], environments: ['lab'], disruptions: ['none'], notBefore: '2026-11-01T06:00:00.000Z', expiresAt: '2027-01-31T23:59:59.000Z', maxTargets: 5, requireVerifiedRecovery: true };
+const policy = { id: 'lab-file-modes', revision: 2, scope, enabled: true, actionVersions: ['file-mode.v1'], actionClasses: ['host-change'], branches: [], environments: ['lab'], disruptions: ['none'], notBefore: '2026-11-01T06:00:00.000Z', expiresAt: '2027-01-31T23:59:59.000Z', maxTargets: 5, requireVerifiedRecovery: true };
 const assignment = { id: 'assignment-1', scope, profileId: 'ubuntu-baseline', profileVersion: '1.2.0', targetIds: ['fixture-node'], impact: 'Read-only checks', supersedes: null };
 const entities = [
   { id: 'fixture-app', scope, label: 'Shop', provenance, kind: 'application', owner: null, importance: 'high', deploymentExpectation: 'deployed', environments: ['lab'] },
@@ -98,12 +98,18 @@ describe('Embermend policies', () => {
     await type(field('Policy ID'), 'lab-ssh');
     await type(field('Ends on'), '2099-03-31');
     await click(checkbox('host-change'));
+    // Embermend matches only listed versions and environments: without them the policy would never authorize.
+    expect(button('Create policy')?.disabled).toBe(true);
+    expect(document.body.textContent).toContain('Name at least one action version the policy allows');
+    await type(field('Action versions'), 'file-mode.v1, ssh-policy.v1');
+    expect(document.body.textContent).toContain('Name at least one environment');
+    await type(field('Environments'), 'lab');
     await click(button('Create policy'));
-    expect(dialog()?.textContent).toContain('Allows host-change with none disruption on up to 1 target per plan');
+    expect(dialog()?.textContent).toContain('Allows host-change actions (file-mode.v1, ssh-policy.v1) in lab, with none disruption on up to 1 target per plan');
     expect(dialog()?.textContent).toContain('A matching plan can then be authorized by this policy instead of a separate approval.');
     await confirm('Create policy');
     expect(posted).toHaveLength(1);
-    expect(posted[0]).toMatchObject({ path: 'policies', body: { id: 'lab-ssh', revision: 1, scope, enabled: true, actionClasses: ['host-change'], disruptions: ['none'], expiresAt: '2099-03-31T23:59:59.000Z', maxTargets: 1, requireVerifiedRecovery: true } });
+    expect(posted[0]).toMatchObject({ path: 'policies', body: { id: 'lab-ssh', revision: 1, scope, enabled: true, actionVersions: ['file-mode.v1', 'ssh-policy.v1'], environments: ['lab'], branches: [], actionClasses: ['host-change'], disruptions: ['none'], expiresAt: '2099-03-31T23:59:59.000Z', maxTargets: 1, requireVerifiedRecovery: true } });
   });
 
   it('revises an existing policy at the next revision, keeping its scope and unchanged window', async () => {
@@ -115,6 +121,36 @@ describe('Embermend policies', () => {
     expect(dialog()?.textContent).toContain('Authorizations made under the earlier revision are revoked.');
     await confirm('Record revision');
     expect(posted[0]?.body).toMatchObject({ id: 'lab-file-modes', revision: 3, enabled: false, notBefore: policy.notBefore, expiresAt: policy.expiresAt, environments: ['lab'] });
+  });
+
+  it('names the branches a repository action needs, and lists them in the confirmation', async () => {
+    view = await mount(<PoliciesPanel access={access(['read', 'policy'])} reload={0} />);
+    await settle(10);
+    await type(field('Policy ID'), 'lab-merge');
+    await type(field('Ends on'), '2099-03-31');
+    await type(field('Action versions'), 'merge.v1');
+    await type(field('Environments'), 'lab');
+    await click(checkbox('merge'));
+    expect(document.body.textContent).toContain('Name at least one branch: merge actions match only a listed branch.');
+    await type(field('Branches'), 'main');
+    await click(button('Create policy'));
+    expect(dialog()?.textContent).toContain('Allows merge actions (merge.v1) in lab on branches main,');
+  });
+
+  it('keeps edits in progress when the policies are read again', async () => {
+    const operator = access(['read', 'policy']);
+    function Reloading() {
+      const [reads, setReads] = useState(0);
+      return <><button type="button" onClick={() => setReads((value) => value + 1)}>Read again</button><PoliciesPanel access={operator} reload={reads} /></>;
+    }
+    view = await mount(<Reloading />);
+    await settle(10);
+    await choose(field('Policy'), 'lab-file-modes');
+    await type(field('Most targets per plan'), '7');
+    await click(button('Read again'));
+    await settle(20);
+    expect(api.mock.calls.filter(([path]) => path.endsWith('/policies'))).toHaveLength(2);
+    expect((field('Most targets per plan') as HTMLInputElement).value).toBe('7');
   });
 
   it('says when someone revised the policy in the meantime', async () => {

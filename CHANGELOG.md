@@ -35,8 +35,11 @@
   sent, and nothing changes without a confirmation that says what it does.
   - **Auto-remediation policies** lists the policies (`GET /policies`). With the operator `policy`
     permission, define one at revision 1 in your scope, or revise one at its next revision, keeping
-    its scope and, for an unchanged day, its window (`POST /policies`). The confirmation says what
-    the policy allows and that a revision revokes what the earlier one authorized.
+    its scope and, for an unchanged day, its window (`POST /policies`). Embermend matches a plan only
+    against the action versions, environments and (for repository, merge, prepare, build and
+    publish actions) branches a policy lists, so the form requires at least one of each, and the
+    confirmation names them, says what the policy allows, and says that a revision revokes what the
+    earlier one authorized. Reading the policies again keeps a draft in progress.
   - **Assessment profiles**: with the operator `policy` permission, publish a profile version as
     JSON, checked against the contract as you type (`POST /profiles`; a published version never
     changes), and assign a profile to targets, optionally replacing an earlier assignment
@@ -63,7 +66,10 @@
   progress and can be cancelled; a file that is not gzip, or larger than the limit, is refused before
   anything is sent, a 413 says the registry's limit, and the stored digest is still compared with the
   local one. **Publisher key ID** and **Publisher signature** send a release's publisher signature,
-  which a registry that accepts only signed releases requires.
+  which a registry that accepts only signed releases requires. The release fields travel in the
+  query string, so fields longer than 8 KiB once encoded (long release notes) go as the JSON upload,
+  for an archive of up to 48 MiB; with a larger archive the form asks to shorten the notes. A 431
+  from the registry says so too.
 
 ### Changed
 
