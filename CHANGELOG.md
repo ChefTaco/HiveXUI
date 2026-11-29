@@ -2,28 +2,33 @@
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-11-29
+
 ### Upgrade notes
 
-- Unread and mention badges need a ChatterMost release with per-member read counts (ChatterMost
-  PR #48, the release after 0.11.0). Against an earlier ChatterMost the channel list shows no
-  badges and works as before. No `runtime.json` change.
-- Viewers whose operating system prefers a light color scheme now see the light theme by default.
-  The theme button in the top bar (System, Light, Dark) pins either theme in that browser. No
-  configuration or product change; downgrading drops the light theme and the stored choice is
-  ignored.
-- The HiveSkills Signatures screen needs a HiveSkills release with revocation lists and the transparency log (capability `skills.transparency-log.v1`). Against an older registry it says the registry does not report signatures yet; nothing else changes.
 - The image serves a new static file, `/theme-boot.js`, loaded by `index.html` before the app. An
-  ingress that allows only listed paths must allow it; the CSP is unchanged (`script-src 'self'`).
+  ingress or proxy that allows only listed paths must allow it; the CSP is unchanged
+  (`script-src 'self'`). One that forwards every non-API path to the image, such as Cindertrace's
+  standalone gateway, needs no change.
+- The light theme is now the default for viewers whose operating system prefers a light color
+  scheme. The theme button in the top bar (System, Light, Dark) pins either theme in that browser.
+  No configuration or product change.
+- Chat unread and mention badges need ChatterMost 0.12.0 (per-member read counts). Against an
+  earlier ChatterMost the channel list shows no badges and works as before.
+- The HiveSkills **Signatures** screen needs HiveSkills 1.12.0 (capability
+  `skills.transparency-log.v1`). Against an older registry it says the registry does not report
+  signatures yet; nothing else changes.
 - New features need newer product releases. Against an older release each one stays hidden or shows
   that release's refusal, and nothing else changes:
   - Embermend **Auto-remediation policies**, profile publishing and assignment, **Schedules** and
     **Source scans** use routes every Embermend release serves. **Audit records** needs Embermend
-    0.3.0 and the `audit:read` permission. The **Schedules** list needs the Embermend release after
-    0.6.1 (`GET /schedules`). Against 0.6.1 or earlier, the panel says Embermend does not list
+    0.3.0 and the `audit:read` permission. The **Schedules** list needs Embermend 0.7.0
+    (`GET /schedules`). Against 0.6.1 or earlier, the panel says Embermend does not list
     schedules yet and shows only those configured since the page opened.
   - The raw HiveSkills release upload needs HiveSkills 1.10.0. HiveXUI reads the registry's version
     (`GET /admin/updates`) and keeps the JSON upload, capped at 48 MiB, for an older registry.
-- No migrations and no `runtime.json` change.
+- No migrations and no `runtime.json` change. Downgrading to 0.16.0 is safe: it drops the light
+  theme and ignores the stored theme choice.
 
 ### Added
 
@@ -113,8 +118,6 @@
   pinned revision moves to the release.
 - The HiveAuditRecord JSON Lines export moved to `src/lib/audit-export.ts`, shared by HiveSkills and
   Embermend; the HiveSkills export is unchanged.
-
-### Changed
 
 - Chat: opening a channel, or returning to the tab, marks it read on the server
   (`POST /channels/members/{user_id}/view`), and so does a message that arrives in the open
