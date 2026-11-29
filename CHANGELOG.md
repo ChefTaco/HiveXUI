@@ -43,7 +43,7 @@
 - Token contrast tests run for both themes, with and without more contrast, and the accessibility
   suite (`npm run e2e:a11y`) runs every page in the dark and the light theme, with a spec for the
   theme menu, the stored choice and the theme being set before the app loads.
-- HiveSkills **Signatures** screen (`/?page=skills-signatures`, in the HiveSkills sidebar section): the publisher keys the registry pins and whether each is revoked, the revocation authority keys, every release's signature status (verified, unsigned, unknown key, invalid signature, key revoked, revoked; filtered to the ones needing attention by default), the current signed revocation list with its revoked keys and releases and an expiry warning, and the transparency log head with copyable head hash, `--known-head` value and log public key for `scripts/verify-transparency-log.mjs`. Like the registry's `GET /admin/signatures`, it is for registry administrators only; other accounts see that administrator access is required and the overview is never requested. The response is checked against a strict schema that follows HiveSkills' `SignatureOverview` export until the vendored HiveSkills contract is refreshed.
+- HiveSkills **Signatures** screen (`/?page=skills-signatures`, in the HiveSkills sidebar section): the publisher keys the registry pins and whether each is revoked, the revocation authority keys, every release's signature status (verified, unsigned, unknown key, invalid signature, key revoked, revoked; filtered to the ones needing attention by default), the current signed revocation list with its revoked keys and releases and an expiry warning, and the transparency log head with copyable head hash, `--known-head` value and log public key for `scripts/verify-transparency-log.mjs`. Like the registry's `GET /admin/signatures`, it is for registry administrators only; other accounts see that administrator access is required and the overview is never requested. The response is checked against the vendored HiveSkills 1.12.0 `SignatureOverview` contract, which refuses unknown fields.
 - `Menu` items take `checked` (a single-choice menu of radio items), and `Menu` takes `iconOnly`.
 - Embermend: the rest of its operator API. Each control appears only for the access Embermend
   grants it (`GET /access`), every request is checked against the vendored contract before it is
@@ -98,14 +98,19 @@
 ### Changed
 
 - Contracts: Hive Registry browser contract 5 (Hive `41f7fbc`, was 4). A console path, browser prefix or capability path must stay on the console origin, so one that starts with `//` or `/\` (which a browser reads as another host) is refused. A connection with such a console path or browser prefix reads as unavailable, and the product stays listed without a route; the Proser card already refused such a prefix. A capability with such a path is dropped and the product stays listed, as for any other unusable capability path. The contract also adds the optional `audit.v1` capability. HiveXUI reads it per capability like `events.v1` and `inventory.v1`, so an unusable `audit.v1` no longer costs a product its other capabilities. No `runtime.json` change.
-- Contracts: the Embermend browser contract of Embermend main after 0.6.1 (`fc17798`, was 0.1.0). It
+- Contracts: the Embermend browser contract of Embermend 0.7.0 (`f1fc4e0`, was 0.1.0). It
   adds the `audit:read` permission, the HiveEvent feed, the HiveAuditRecord export, the
   `jobs:recover` permission and the `GET /schedules` page (`schedulePageSchema`,
   `scheduleFilterSchema`). HiveXUI reads the
   permissions `GET /access` answers as names, so a newer Embermend that grants a permission this
   contract does not list yet no longer hides your access.
-- Contracts: the HiveSkills browser contract of HiveSkills 1.11.1 (`4015f21`, was main after 1.9.1);
-  only its version line differs.
+- Contracts: the HiveSkills browser contract of HiveSkills 1.12.0 (`9d47073`, was main after 1.9.1),
+  with its OpenAPI document. It adds the signed revocation list, transparency log and
+  `SignatureOverview` schemas; the Signatures screen now validates with them instead of a temporary
+  copy in HiveXUI.
+- Contracts: the ChatterMost browser conversation and administration contracts of ChatterMost
+  0.12.0 (`d2058ac`, were main `001db0d` and `d6b6a03`). Their content is unchanged; only the
+  pinned revision moves to the release.
 - The HiveAuditRecord JSON Lines export moved to `src/lib/audit-export.ts`, shared by HiveSkills and
   Embermend; the HiveSkills export is unchanged.
 

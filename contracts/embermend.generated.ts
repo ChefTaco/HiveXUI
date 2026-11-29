@@ -1,8 +1,8 @@
-// Generated from Embermend public contracts; source SHA-256 83eec3c0464a1bdb89c68da1a447fb45cf7818ec38460295d251a5a47854961b.
+// Generated from Embermend public contracts; source SHA-256 84c232bb5e99ec254b46dd2fcfa1efaf93305e9979f41b9dfceaf63c85f5de01.
 // Regenerate using Embermend scripts/export-browser-contracts.mjs.
 import { z } from 'zod';
 
-export const VERSION = '0.6.1';
+export const VERSION = '0.7.0';
 export const PROTOCOL = 1;
 export function canonicalJson(value: unknown): string {
   if (value === null || typeof value !== 'object') { const encoded = JSON.stringify(value); if (encoded === undefined) throw new Error('JSON value required'); return encoded; }
