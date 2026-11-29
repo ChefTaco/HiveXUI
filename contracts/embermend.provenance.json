@@ -1,15 +1,15 @@
 {
   "schema": 1,
   "product": "embermend-browser",
-  "version": "0.6.1",
+  "version": "0.7.0",
   "repository": "https://github.com/ChefTaco/Embermend",
-  "revision": "fc17798bf791d58547c3390fe2ffc309ee6d45cc",
+  "revision": "f1fc4e0a0819410f30916b6ea13f9732ed7a1aaa",
   "files": [
     {
       "path": "embermend.generated.ts",
       "source": "packages/contracts/src/index.ts",
-      "sourceSha256": "83eec3c0464a1bdb89c68da1a447fb45cf7818ec38460295d251a5a47854961b",
-      "sha256": "9502107f48b0913c5a758c05d5d60ce549f8a6bc454068c0a1e3ce4807c0249e"
+      "sourceSha256": "84c232bb5e99ec254b46dd2fcfa1efaf93305e9979f41b9dfceaf63c85f5de01",
+      "sha256": "fb2b4ad94e7688d5bafcd94d03f573db32531e61775ec3e251ddc7f8d1cda461"
     }
   ]
 }
