@@ -104,6 +104,14 @@ const field = (label: string, root: ParentNode = document) =>
 const sent = (method: string, path: string) => server.requests.filter((request) => request.method === method && request.path === path);
 
 describe('the Agent Studio header', () => {
+  it('keeps the lab read-only for a profile without the Lucent capability', async()=>{
+    studioRoute=req=>req.path===`/agents/${REF}/cognition`?{supported:false,version:0}:baseStudio(req);
+    const root=await open(`/studio/agents/${REF}?tab=cognition`);
+    expect(text(root)).toContain('This profile does not advertise Lucent');
+    expect(text(root)).not.toContain('Run evidence-selection study');
+    expect(server.requests.some(req=>req.path.endsWith('/cognition/runs'))).toBe(false);
+  });
+
   it('shows identity, runtime, HiveMem, the projects using the agent and the way back', async () => {
     const root = await open(`/studio/p/${PROJECT_ID}/agents/${REF}?from=room&c=cnv_1&m=msg_2`);
     const head = root.querySelector('.agent-head')!;

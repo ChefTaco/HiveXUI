@@ -23,6 +23,7 @@ const INSTALLATION = {
   nodeId: 'node-1', nodeName: 'node one', hostname: 'node-1.example.com', reachable: true, error: null, installed: true, version: '3.5.1', owner: 'ardent', checkedAt: T,
   capabilities: { studio: 6 }, profiles: [],
 };
+let retained:{name:string;version:string;integrity:string;packageTreeSha256:string}[]=[];
 const BASE = `/templates/${AGENT_TEMPLATE_ID}/versions/1`;
 
 let route: (request: StudioRequest) => unknown;
@@ -30,11 +31,12 @@ let server: ReturnType<typeof serveStudio>;
 let view: Mounted | undefined;
 
 beforeEach(() => {
+  retained=[];
   stubBrowser();
   server = serveStudio((request) => route(request));
   vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) =>
     new URL(String(input), 'https://console.example.com').pathname === '/api/magnus/ardent/installations'
-      ? Response.json({ success: true, data: [INSTALLATION] }) : server.fetch(input, init));
+      ? Response.json({ success: true, data: [{...INSTALLATION,extensions:retained}] }) : server.fetch(input, init));
 });
 afterEach(async () => {
   await view?.unmount();
@@ -82,6 +84,21 @@ const submit = async (drawer: HTMLElement) => {
 };
 
 describe('Create agent from definition', () => {
+  it('pins the reviewed Lucent receipt in both preflight and creation when selected',async()=>{
+    const extension={name:'@hivemagnus/lucent',version:'0.1.0',integrity:'sha512-'+'a'.repeat(86)+'==',packageTreeSha256:'b'.repeat(64)};
+    retained=[extension];
+    studioRoutes();
+    const drawer=await openDrawer();
+    await click(drawer.querySelector('input[type=checkbox]') as HTMLInputElement);
+    await type(fieldInput('Profile ID'),'lab');
+    await type(fieldInput('Emberpath client key'),KEY);
+    await submit(drawer);
+    const actions=server.mutations().filter(req=>req.path.endsWith('/deploy') || req.path.endsWith('/deploy-check'));
+    expect(actions).toHaveLength(2);
+    for(const action of actions)expect(action.body).toMatchObject({lucent:{name:extension.name,version:extension.version,
+      integrity:extension.integrity,package_tree_sha256:extension.packageTreeSha256}});
+  });
+
   it('asks for the Emberpath key for an alias, sends it to the check and the deploy, then drops it and follows the install', async () => {
     studioRoutes();
     const drawer = await openDrawer();
