@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-11-30
+
 - Agent Studio adds the Cognitive Lab for Lucent profiles. Operators can run studies, challenge an effective-date hypothesis, inspect and export the evidence, and import matched comparison reports into a project. Fleet’s New Agent wizard and Studio’s definition gallery both offer Lucent when the selected node reports a reviewed package.
 
 ### Changed
