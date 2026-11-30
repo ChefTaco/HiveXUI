@@ -8,9 +8,10 @@ import { DEPLOY_STEPS, type AgentOperation, type AgentStep } from './new-agent-l
 import { NewAgentWizard } from './new-agent';
 import ArdentProfilesPage from './page';
 
+const LUCENT = { name: '@hivemagnus/lucent', version: '0.1.0', integrity: 'sha512-' + 'a'.repeat(86) + '==', packageTreeSha256: 'a'.repeat(64) };
 const INSTALLATIONS: ArdentInstallation[] = [
   { nodeId: 'node-1', nodeName: 'alpha', hostname: 'alpha.example.com', reachable: true, error: null, installed: true, version: '2.2.0', owner: 'operator', checkedAt: '2026-11-08T00:00:00.000Z',
-    capabilities: { studio: 1 }, profiles: [{ id: 'lead', name: 'lead', backend: 'llamacpp', apiPort: 9910, running: true, a2aEnabled: false, channels: {}, error: null }] },
+    extensions: [LUCENT], capabilities: { studio: 1 }, profiles: [{ id: 'lead', name: 'lead', backend: 'llamacpp', apiPort: 9910, running: true, a2aEnabled: false, channels: {}, error: null }] },
   { nodeId: 'node-2', nodeName: 'beta', hostname: 'beta.example.com', reachable: true, error: null, installed: true, version: '2.1.2', owner: 'operator', checkedAt: '2026-11-08T00:00:00.000Z', profiles: [] },
 ];
 
@@ -135,7 +136,8 @@ describe('the New Agent wizard', () => {
     await settle(5);
     const hivemem = [...document.querySelectorAll<HTMLInputElement>('.toggle input')].find((item) => item.closest('label')?.textContent?.includes('HiveMem'));
     expect(hivemem?.checked && hivemem.disabled).toBe(true);
-    await click(document.querySelector<HTMLInputElement>('.check-field input'));
+    await click([...document.querySelectorAll<HTMLInputElement>('.check-field input')].find(box => box.closest('label')?.textContent?.includes('Enable Lucent')));
+    await click(document.querySelector<HTMLInputElement>('.agent-wizard-skills input'));
     await type(input('Emberpath alias'), 'general');
     await type(input('Emberpath client key'), KEY);
     await click(button('Next'));
@@ -143,7 +145,7 @@ describe('the New Agent wizard', () => {
     expect(document.body.textContent).toContain('research');
     await click(button('Deploy'));
     await settle(10);
-    expect(stub.of('/ardent/agents')[0]?.body).toMatchObject({ nodeId: 'node-1', profile: 'scout', apiPort: 9911, model: { emberpath_alias: 'general' }, skills: ['research'], hivemem: true, artifacts_max_bytes: 67108864,
+    expect(stub.of('/ardent/agents')[0]?.body).toMatchObject({ nodeId: 'node-1', profile: 'scout', apiPort: 9911, model: { emberpath_alias: 'general' }, skills: ['research'], lucent: LUCENT, hivemem: true, artifacts_max_bytes: 67108864,
       emberpath_client_key: KEY });
     // The key went out once and is not kept on the page.
     expect(document.body.innerHTML).not.toContain(KEY);

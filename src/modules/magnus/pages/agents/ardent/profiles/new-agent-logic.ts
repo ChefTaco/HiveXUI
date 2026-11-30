@@ -126,6 +126,7 @@ export interface NewAgentDraft {
   skills: readonly string[];
   /** More skill names, comma-separated. */
   extraSkills: string;
+  lucent?: AgentDeployRequest['lucent'];
   artifactsMaxBytes: number;
 }
 
@@ -207,6 +208,7 @@ export function buildRequest(draft: NewAgentDraft, emberpathKey = ''): AgentDepl
     identity_md: draft.identity,
     model: modelOf(draft),
     skills: skillList(draft),
+    ...(draft.lucent ? { lucent: draft.lucent } : {}),
     hivemem: true,
     artifacts_max_bytes: draft.artifactsMaxBytes,
     ...(draft.modelKind === 'emberpath' ? { emberpath_client_key: emberpathKey } : {}),
