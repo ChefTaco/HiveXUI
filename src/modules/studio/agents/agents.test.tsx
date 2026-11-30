@@ -105,9 +105,10 @@ const sent = (method: string, path: string) => server.requests.filter((request) 
 
 describe('the Agent Studio header', () => {
   it('keeps the lab read-only for a profile without the Lucent capability', async()=>{
-    studioRoute=req=>req.path===`/agents/${REF}/cognition`?{supported:false,version:0}:baseStudio(req);
+    studioRoute=req=>req.path===`/agents/${REF}/cognition/lab`?{supported:false,version:0,operator:{available:false,code:'UNSUPPORTED_CAPABILITY',reason:'This profile does not advertise Lucent'},status:null}:baseStudio(req);
     const root=await open(`/studio/agents/${REF}?tab=cognition`);
-    expect(text(root)).toContain('This profile does not advertise Lucent');
+    expect(text(root)).toContain('This agent does not run Lucent');
+    expect(root.querySelector(`a[href="/studio/lab/${REF}"]`)?.textContent).toContain('Open in the Cognitive Lab area');
     expect(text(root)).not.toContain('Run evidence-selection study');
     expect(server.requests.some(req=>req.path.endsWith('/cognition/runs'))).toBe(false);
   });

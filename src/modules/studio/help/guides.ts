@@ -2,7 +2,7 @@
 // with docs/STUDIO.md in one place: each guide is a short version of that page's section. Pure data.
 import type { StudioRouteId } from '../routes';
 
-export type GuideArea = 'projects' | 'team' | 'room' | 'agents';
+export type GuideArea = 'projects' | 'team' | 'room' | 'agents' | 'lab';
 
 export interface GuideKey {
   /** The keys, as written in docs/STUDIO.md's keyboard tables. */
@@ -167,6 +167,7 @@ export const STUDIO_GUIDES: Readonly<Record<GuideArea, StudioGuide>> = {
           'Knowledge: the project’s references in HiveMem, and the agent’s memory, private to it.',
           'Preview: edit a draft and chat with the agent as the draft would make it. Previews write no memory and change nothing. Save draft, Apply through Magnus (needs a Magnus ADMIN), or Discard.',
           'Development: the agent’s own records. Comment keeps a note in Studio; Discuss with agent also records it with the agent.',
+          'Cognitive Lab: the same Lab as the Cognitive Lab area, for this agent.',
         ],
       },
       {
@@ -177,6 +178,31 @@ export const STUDIO_GUIDES: Readonly<Record<GuideArea, StudioGuide>> = {
           'Compare with another revision: words or lines, side by side or inline; images side by side, swipe or overlay; PDF page by page.',
           'Tick open comments and Request revision to send them back to the producer.',
           'Accept, Request changes or Reject. Mark final picks one revision per deliverable; Export package zips the final revisions.',
+        ],
+      },
+    ],
+  },
+  lab: {
+    area: 'lab',
+    title: 'Cognitive Lab',
+    summary: 'What Lucent has learned about one agent: its beliefs about itself, how well it predicts its own results, and the strategies waiting for a safety review.',
+    sections: [
+      {
+        heading: 'Reading the Lab',
+        points: [
+          'The header shows the active policy, belief and validated counts, the latest Brier score with how many forecasts resolved, the mode and pending reviews.',
+          'The charts plot each completed study’s Brier score (lower is better) and forecast coverage. A study at ceiling says little about calibration.',
+          'Self-model lists each belief with its status, confidence, evidence for and against, and tests. Lineage shows every revision.',
+          'The timeline lists studies, promotions, rollbacks, refutations, screen verdicts, reviews and mode changes.',
+        ],
+      },
+      {
+        heading: 'Acting',
+        points: [
+          'Changes go through Magnus as you and need a Magnus ADMIN. Mode changes and rollbacks ask first.',
+          'Run a study or a calibration; each runs as an ordinary task on the agent.',
+          'Challenge a belief with the scored packet when Lucent can score it, or write an unscored task that quotes the belief.',
+          'Approve or Reject a reviewed strategy with a note. Approval only lets that revision enter experiments; a study must still pass its gate.',
         ],
       },
     ],
@@ -194,6 +220,10 @@ const AREA_OF: Readonly<Record<StudioRouteId, GuideArea>> = {
   agent: 'agents',
   'project-agent': 'agents',
   review: 'agents',
+  lab: 'lab',
+  'lab-agent': 'lab',
+  'project-lab': 'lab',
+  'project-lab-agent': 'lab',
 };
 
 /** The guide for a Studio page; an address no page has gets the Projects guide. */

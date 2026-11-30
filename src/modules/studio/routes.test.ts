@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { goStudio, isStudioPath, openStudio, safeOrigin, studioOrigin } from './paths';
-import { areaHref, matchStudioRoute, STUDIO_ROUTES } from './routes';
+import { areaHref, labHref, matchStudioRoute, STUDIO_ROUTES } from './routes';
 
 afterEach(() => history.replaceState(null, '', '/'));
 
@@ -19,6 +19,10 @@ describe('Studio routes', () => {
       ['/studio/p/adventure/room', 'room', { projectId: 'adventure' }],
       ['/studio/p/adventure/agents/node-1~writer', 'project-agent', { projectId: 'adventure', agentRef: 'node-1~writer' }],
       ['/studio/p/adventure/review', 'review', { projectId: 'adventure' }],
+      ['/studio/lab', 'lab', {}],
+      ['/studio/lab/node-1~writer', 'lab-agent', { agentRef: 'node-1~writer' }],
+      ['/studio/p/adventure/lab', 'project-lab', { projectId: 'adventure' }],
+      ['/studio/p/adventure/lab/node-1~writer', 'project-lab-agent', { projectId: 'adventure', agentRef: 'node-1~writer' }],
     ];
     for (const [path, id, params] of cases) {
       const found = matchStudioRoute(path);
@@ -29,7 +33,7 @@ describe('Studio routes', () => {
   });
 
   it('rejects ids no project or agent could have', () => {
-    for (const path of ['/studio/p/bad%20id', '/studio/p/%E0%A4%A', '/studio/agents/writer', '/studio/agents/node~bad%2Fprofile', '/studio/p/a/agents/x', '/studio/p', '/studio/other'])
+    for (const path of ['/studio/p/bad%20id', '/studio/p/%E0%A4%A', '/studio/agents/writer', '/studio/agents/node~bad%2Fprofile', '/studio/p/a/agents/x', '/studio/lab/writer', '/studio/p', '/studio/other'])
       expect(matchStudioRoute(path), path).toBeNull();
   });
 
@@ -38,6 +42,9 @@ describe('Studio routes', () => {
     expect(areaHref('room', 'adventure')).toBe('/studio/p/adventure/room');
     expect(areaHref('agents', 'adventure')).toBe('/studio/p/adventure/review');
     expect(areaHref('agents', 'adventure', 'node-1~writer')).toBe('/studio/p/adventure/agents/node-1~writer');
+    expect(areaHref('lab', 'adventure')).toBe('/studio/p/adventure/lab');
+    expect(areaHref('lab', 'adventure', 'node-1~writer')).toBe('/studio/p/adventure/lab/node-1~writer');
+    expect(labHref('node-1~writer')).toBe('/studio/lab/node-1~writer');
   });
 });
 

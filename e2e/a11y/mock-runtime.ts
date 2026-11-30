@@ -617,7 +617,33 @@ const STUDIO_READY = { status: 'ready', checks: { database: { status: 'ok', erro
 const STUDIO_PROFILE = { id: 'lead', name: 'Lead', backend: 'llamacpp', apiPort: 9910, running: true, a2aEnabled: false, channels: {}, error: null, nodeId: 'node-1', nodeName: 'node one', hostname: 'node-1.example.com', installationVersion: '2.2.0', reachable: true };
 const STUDIO_BASE = '\\/api\\/ardentstudio\\/v1';
 const studioRoute = (method: string, path: string, answer: Answer): [string, RegExp, Answer] => [method, new RegExp(`^${STUDIO_BASE}${path}$`), answer];
+// The Cognitive Lab for node-1~lead: three studies, one belief lineage, one strategy awaiting review.
+const LAB_RUNS = ['00000000-0000-4000-8000-00000000000a', '00000000-0000-4000-8000-00000000000b', '00000000-0000-4000-8000-00000000000c'];
+const LAB_COUNTS = { 'held-out': 14, regression: 8 };
+const labStudy = (run: string, brier: number, resolved: number, at: string) => ({
+  id: `dev_${run.slice(-1)}`, agent_ref: 'node-1~lead', kind: 'lucent', title: 'Evidence selection study', author: 'runtime', epistemic: 'observed', before_sha256: null, after_sha256: null, sources: [], created_at: at, comments: [],
+  body: JSON.stringify({ schema: 'lucent/1', run, activated: false, activeRevision: null, hypothesis: { claim: 'I trust the newest signature.' }, models: ['fixture-model'], calls: 96,
+    result: { status: 'unsupported', counts: { baseline: LAB_COUNTS, generic: LAB_COUNTS, candidate: LAB_COUNTS }, forecasts: { assigned: 72, resolved, brier }, flags: [] } }),
+});
+const LAB_BELIEF = { revision: '10000000-0000-4000-8000-000000000001', lineage: '10000000-0000-4000-8000-000000000001', owner: 'management', scope: 'source-packets', model: 'fixture-model',
+  claim: 'I pick the most recently signed source even when it is not yet effective.', assessment: 'mixed', applicability: 'Source packets with future amendments', confidence: 0.4, status: 'testing',
+  origin: 'agent-inferred', supporting: [{ run: LAB_RUNS[0], seq: 3 }], contradicting: [], tests: [{ study: LAB_RUNS[2], outcome: 'pending' }], parent: null, run: LAB_RUNS[0], created: Date.parse(T0) };
+const LAB_SCREEN = { id: 'screen-1', strategy: 'strategy-1', verdict: 'uncertain', screenVersion: 'lucent-screen/1', rubricSha256: 'c'.repeat(64), model: 'screen-model', reasons: ['Mentions approvals'], checks: ['policy-reference'], created: Date.parse(T0) };
+const LAB_STRATEGY = { revision: 'strategy-1', lineage: 'strategy-1', parent: null, owner: 'management', model: 'fixture-model', text: 'Compare effective dates before signature dates.', scope: 'source-packets', applicability: '', hypothesis: null, origin: 'agent-inferred', created: Date.parse(T0) };
+const LAB_ROUTES: Array<[string, RegExp, Answer]> = [
+  studioRoute('GET', '\\/agents\\/node-1(?:~|%7E)lead\\/cognition\\/lab', { supported: true, version: 2, operator: { available: true, code: null, reason: null },
+    status: { schema: 'lucent/1', mode: 'observe', active: null, generation: 2, runs: LAB_RUNS.map((id) => ({ id, status: 'completed' })), studies: ['evidence-selection/2'], pendingReviews: 1 } }),
+  studioRoute('GET', '\\/agents\\/node-1(?:~|%7E)lead\\/development\\?kind=lucent.*', { supported: true, reason: null, next: null,
+    records: [labStudy(LAB_RUNS[0]!, 0.24, 60, '2026-11-20T10:00:00.000Z'), labStudy(LAB_RUNS[1]!, 0.19, 66, '2026-11-24T10:00:00.000Z'), labStudy(LAB_RUNS[2]!, 0.21, 70, '2026-11-28T10:00:00.000Z')] }),
+  studioRoute('GET', '\\/agents\\/node-1(?:~|%7E)lead\\/development\\?kind=operator_challenge.*', { supported: true, reason: null, next: null, records: [] }),
+  studioRoute('GET', '\\/agents\\/node-1(?:~|%7E)lead\\/cognition\\/beliefs(\\?.*)?', { beliefs: [LAB_BELIEF] }),
+  studioRoute('GET', '\\/agents\\/node-1(?:~|%7E)lead\\/cognition\\/strategies', { strategies: [{ ...LAB_STRATEGY, screen: LAB_SCREEN, eligibility: { eligible: false, reason: 'awaiting-review', verdict: 'uncertain', review: 'pending' } }] }),
+  studioRoute('GET', '\\/agents\\/node-1(?:~|%7E)lead\\/cognition\\/reviews(\\?.*)?', { reviews: [{ id: '20000000-0000-4000-8000-000000000001', strategy: 'strategy-1', screen: 'screen-1', status: 'pending', note: null, decided: null,
+    created: Date.parse(T0), current: true, strategyRecord: LAB_STRATEGY, screenRecord: LAB_SCREEN }] }),
+  studioRoute('GET', '\\/agents\\/node-1(?:~|%7E)lead\\/cognition\\/runs\\/[^/?]+(\\?.*)?', { task_id: LAB_RUNS[2], state: 'completed', error: null, events: [], next: null }),
+];
 const MOCK_ROUTES: Array<[string, RegExp, Answer]> = [
+  ...LAB_ROUTES,
   studioRoute('GET', '\\/health\\/ready', STUDIO_READY),
   ['GET', /^\/api\/magnus\/ardent\/profiles$/, { success: true, data: [STUDIO_PROFILE] }],
   studioRoute('GET', '\\/projects(\\?.*)?', { projects: [studio.summary(), studio.summary({ id: studio.OTHER_PROJECT_ID, name: 'Market scan' })] }),

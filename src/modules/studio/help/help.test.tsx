@@ -74,6 +74,10 @@ describe('the guides', () => {
       agent: 'agents',
       'project-agent': 'agents',
       review: 'agents',
+      lab: 'lab',
+      'lab-agent': 'lab',
+      'project-lab': 'lab',
+      'project-lab-agent': 'lab',
     });
     expect(guideFor(null).area).toBe('projects');
   });

@@ -62,8 +62,12 @@ Team Assignment until its coordinator is bound, then the Room.
 | `/studio/p/:projectId/team` | Team Assignment ▸ Designer | `view=team`, `workflow` or `table`; `role=` the open role; `start=1` shows "Bind each role, then Start in Room." |
 | `/studio/p/:projectId/team/gallery` | Team Assignment ▸ Gallery | as `/studio/gallery` |
 | `/studio/p/:projectId/room` | Conversation Room | `c=` conversation (default the team room), `m=` message, `task=` task (opens Tasks), `agent=` agent card, `lineage=` a task's execution history |
-| `/studio/p/:projectId/agents/:agentRef` | Agent Studio in a project | `tab=identity`, `capabilities`, `knowledge`, `preview`, `development` or `review`; `from=room` with `c=` and `m=` adds **Back to the room** |
+| `/studio/p/:projectId/agents/:agentRef` | Agent Studio in a project | `tab=identity`, `capabilities`, `knowledge`, `preview`, `development`, `cognition` or `review`; `from=room` with `c=` and `m=` adds **Back to the room** |
 | `/studio/p/:projectId/review` | Review, the whole project | `d=` deliverable, `rev=` revision, `compare=` revision to compare with, `comment=` focused comment |
+| `/studio/lab` | Cognitive Lab: choose an agent | |
+| `/studio/lab/:agentRef` | Cognitive Lab for one agent | |
+| `/studio/p/:projectId/lab` | Cognitive Lab in a project: choose an agent | |
+| `/studio/p/:projectId/lab/:agentRef` | Cognitive Lab for one agent in a project (comparisons save to the project) | |
 
 `agentRef` is `<nodeId>~<profile>`, the Magnus profile reference. Project ids and agent refs are
 checked before a page opens; anything else is **Not found**.
@@ -283,6 +287,56 @@ the room, it also has **Back to the room**. The other way, each Ardent profile p
    that does not publish records says so, and identity history still shows.
 6. **Review.** Deliverable Review for this agent; switch to **Whole project** to see every
    deliverable.
+7. **Cognitive Lab.** The same Lab as the Cognitive Lab area (below), for this agent, with **Open in
+   the Cognitive Lab area**. Links to `?tab=cognition` keep working.
+
+## Cognitive Lab
+
+The Cognitive Lab is a project area beside Team, Room and Agents, and also opens outside a project
+at `/studio/lab`. Pick an agent, then see what Lucent, Ardent's optional self-model extension, has
+learned about it. A profile that does not advertise Lucent says so. Studies run as ordinary Ardent
+tasks. Everything else reads and changes Lucent through Magnus's Lucent relay (a Magnus whose node
+agent reports Studio level 7). Without the relay the Lab says which upgrade it needs. The charts,
+timeline and study results still come from the agent's development records, and the belief list,
+review queue and mode controls are hidden.
+
+- **Header.** The self-model (the active policy revision, or the baseline with its number of belief
+  lineages), the belief and validated counts, the latest study's Brier score with its resolved and
+  assigned forecasts (marked when an arm was at ceiling, where Brier says little), the mode and the
+  pending reviews.
+- **Self-prediction accuracy and calibration.** Two charts, one point per completed study, oldest
+  to newest: the Brier score of the agent's own forecasts (lower is better) and forecast coverage
+  (resolved of assigned; missing forecasts stay in the denominator). Hover a point for the study;
+  **Show as a table** lists the same figures. They come from the result Lucent records when each
+  study finishes.
+- **Self-model.** Each belief lineage's current head: claim, scope, origin, status (proposed,
+  testing, validated, refuted, retired), confidence, evidence for and against, and its tests.
+  Confidence moves only on scored evidence; only a pre-registered test validates or refutes a
+  belief. **Lineage** lists every revision with its evidence and the run it came from.
+- **Challenge.** **Run the scored packet** sends Lucent's fixed future-effective packet. It is
+  offered only when Lucent will supply this belief to that packet and score the answer:
+  automatic-within-policy mode, a source-packets belief of the management caller, and its newest
+  unrefuted one. Otherwise the Lab says why. **Check Lucent's score** shows whether the answer
+  matched the belief's predicted failure. **Run unscored challenge task** runs your own task with the
+  belief quoted in it. Lucent does not score it and the belief's confidence does not change; the Lab
+  links the task to the belief in the agent's development journal, for you to judge.
+- **Safety review queue.** Agent-authored strategies that the safety screen judged dangerous or
+  uncertain, or could not screen. Each shows the strategy text, the verdict and its reasons, the
+  deterministic check failures, the screen model and its version. **Approve for experiments** or
+  **Reject**, with a note kept in Lucent's journal. Approval only lets that exact strategy revision
+  enter experiments. It never activates a policy: a study must still pass its gate. A review that
+  was decided elsewhere, or whose strategy was revised, answers with Lucent's reason and the queue
+  reloads.
+- **Operator actions.** **Run evidence-selection study** and **Run calibration** start tasks.
+  **Change mode** (off, observe, advise, automatic within policy) and **Roll back policy** ask for
+  confirmation first. Mode changes, rollbacks, review decisions and challenges run through Magnus as
+  you, and Magnus requires a Magnus ADMIN.
+- **Developmental timeline.** Studies, promotions, calibrations, rollbacks, refutations and
+  validations, screen verdicts, review decisions, mode changes and challenges, newest first. A study
+  opens its results and evidence inspector, which lists the run's `lucent_*` events and exports them
+  as JSON.
+- **Cross-host comparison.** Open a `lucent-comparison/1` report and, in a project, save it to the
+  project's files, as before.
 
 ## Review
 

@@ -135,8 +135,8 @@ describe('the Studio page', () => {
     await view!.unmount();
     root = await open('/studio/p/adventure/room');
     const tabs = [...root.querySelectorAll('nav[aria-label="Project areas"] a')];
-    expect(tabs.map((tab) => tab.textContent)).toEqual(['Team', 'Room', 'Agents']);
-    expect(tabs.map((tab) => tab.getAttribute('href'))).toEqual(['/studio/p/adventure/team', '/studio/p/adventure/room', '/studio/p/adventure/review']);
+    expect(tabs.map((tab) => tab.textContent)).toEqual(['Team', 'Room', 'Agents', 'Cognitive Lab']);
+    expect(tabs.map((tab) => tab.getAttribute('href'))).toEqual(['/studio/p/adventure/team', '/studio/p/adventure/room', '/studio/p/adventure/review', '/studio/p/adventure/lab']);
     expect(root.querySelector('[aria-current="page"]')?.textContent).toBe('Room');
     // The service knows no such project, and the switcher says so rather than showing a name.
     expect(root.querySelector('.studio-switcher')?.textContent).toContain('Project not found');

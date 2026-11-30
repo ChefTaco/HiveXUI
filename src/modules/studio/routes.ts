@@ -3,7 +3,7 @@
 import { parseProfileRef } from '../magnus/pages/agents/ardent/logic';
 import { STUDIO_PREFIX } from './paths';
 
-export type StudioArea = 'team' | 'room' | 'agents';
+export type StudioArea = 'team' | 'room' | 'agents' | 'lab';
 export type StudioRouteId =
   | 'home'
   | 'new'
@@ -14,7 +14,11 @@ export type StudioRouteId =
   | 'team-gallery'
   | 'room'
   | 'project-agent'
-  | 'review';
+  | 'review'
+  | 'lab'
+  | 'lab-agent'
+  | 'project-lab'
+  | 'project-lab-agent';
 
 export interface StudioRoute {
   id: StudioRouteId;
@@ -36,6 +40,11 @@ export const STUDIO_ROUTES: readonly StudioRoute[] = [
   { id: 'room', path: '/studio/p/:projectId/room', title: 'Conversation Room', area: 'room' },
   { id: 'project-agent', path: '/studio/p/:projectId/agents/:agentRef', title: 'Agent Studio', area: 'agents' },
   { id: 'review', path: '/studio/p/:projectId/review', title: 'Review', area: 'agents' },
+  // The Cognitive Lab: Lucent's self-model, studies and safety reviews, for one agent at a time.
+  { id: 'lab', path: '/studio/lab', title: 'Cognitive Lab' },
+  { id: 'lab-agent', path: '/studio/lab/:agentRef', title: 'Cognitive Lab' },
+  { id: 'project-lab', path: '/studio/p/:projectId/lab', title: 'Cognitive Lab', area: 'lab' },
+  { id: 'project-lab-agent', path: '/studio/p/:projectId/lab/:agentRef', title: 'Cognitive Lab', area: 'lab' },
 ];
 
 export interface StudioMatch {
@@ -85,9 +94,16 @@ export const projectHref = (projectId: string, rest = ''): string => `${STUDIO_P
 export const agentHref = (agentRef: string, projectId?: string): string =>
   projectId ? projectHref(projectId, `/agents/${encodeURIComponent(agentRef)}`) : `${STUDIO_PREFIX}/agents/${encodeURIComponent(agentRef)}`;
 
-/** Where each area tab leads. Agents opens the agent last seen in this project, else the project-wide review. */
+/** The Cognitive Lab, for one agent when given, inside a project when given. */
+export const labHref = (agentRef?: string, projectId?: string): string => {
+  const rest = `/lab${agentRef ? `/${encodeURIComponent(agentRef)}` : ''}`;
+  return projectId ? projectHref(projectId, rest) : `${STUDIO_PREFIX}${rest}`;
+};
+
+/** Where each area tab leads. Agents and the Cognitive Lab open the agent last seen in this project; without one, Agents opens the project-wide review and the Lab its agent picker. */
 export function areaHref(area: StudioArea, projectId: string, lastAgentRef?: string): string {
   if (area === 'team') return projectHref(projectId, '/team');
   if (area === 'room') return projectHref(projectId, '/room');
+  if (area === 'lab') return labHref(lastAgentRef, projectId);
   return lastAgentRef ? agentHref(lastAgentRef, projectId) : projectHref(projectId, '/review');
 }

@@ -14,6 +14,6 @@ describe('the guide text', () => {
 
   it('has a guide section in docs/STUDIO.md for every area', () => {
     const doc = readFileSync(new URL('../../../../docs/STUDIO.md', import.meta.url), 'utf8');
-    for (const heading of ['## Projects', '## Team Assignment', '## Conversation Room', '## Agent Studio', '## Review']) expect(doc).toContain(`\n${heading}\n`);
+    for (const heading of ['## Projects', '## Team Assignment', '## Conversation Room', '## Agent Studio', '## Cognitive Lab', '## Review']) expect(doc).toContain(`\n${heading}\n`);
   });
 });
