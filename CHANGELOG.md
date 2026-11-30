@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-Planned as 0.19.0.
+## [0.19.0] - 2026-11-30
 
 ### Added
 
@@ -20,14 +20,15 @@ Planned as 0.19.0.
     is linked to the belief);
   - a developmental timeline.
 
-  The operator parts need the Studio service with the Cognitive Lab routes and a Magnus that relays
+  The operator parts need ArdentStudio 0.11.0 (the Cognitive Lab routes) and a Magnus that relays
   Lucent (node agent Studio level 7). Without them the Lab says which upgrade it needs and shows what
   the development records hold.
 
 ### Changed
 
-- The vendored Ardent Project Studio browser contract is refreshed with the Cognitive Lab routes and
-  the `evidence-selection/2` and `evidence-selection/calibrate` studies.
+- The vendored Ardent Project Studio browser contract is refreshed from ArdentStudio `85683f9` (the
+  0.11.0 contract) with the Cognitive Lab routes and the `evidence-selection/2` and
+  `evidence-selection/calibrate` studies.
 
 ## [0.18.0] - 2026-11-30
 
