@@ -128,7 +128,7 @@ whose coordinator is bound to an available agent; until then the button says why
 - **Template updates.** When the pinned template has a newer version, **Review changes** shows a
   per-field diff that you can apply to the draft. Nothing updates on its own.
 
-**New agent** runs Magnus's New Agent wizard (Node, Identity, Model, Review, Deploy). Deploy streams
+**New agent** runs Magnus's New Agent wizard (Node, Identity, Model, Review, Deploy). On the Model step, select **Enable Lucent** to add the reviewed package reported by the selected node. The Review step shows the selected version. Deploy streams
 each step: create the profile, start the service, write `SOUL.md` and `IDENTITY.md`, enroll the
 HiveMem identity, configure the model and memory, enable skills, restart, and wait for the agent to
 answer. The role is bound only when the last check answers. It needs a Magnus ADMIN. An agent on an

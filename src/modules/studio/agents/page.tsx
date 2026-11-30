@@ -1,3 +1,4 @@
+import { CognitionTab } from './cognition';
 import { useId, type ReactNode } from 'react';
 import { ArrowLeft, ArrowUpRight, Bot } from 'lucide-react';
 import { Badge, EmptyState, StatusDot, buttonClass } from '@ui';
@@ -99,6 +100,8 @@ function TabBody({ tab, context }: { tab: AgentTab; context: AgentContext }): Re
       return <KnowledgeTab context={context} />;
     case 'preview':
       return <PreviewTab context={context} />;
+    case 'cognition':
+      return <CognitionTab context={context} />;
     case 'development':
       return <DevelopmentTab context={context} />;
     case 'review':

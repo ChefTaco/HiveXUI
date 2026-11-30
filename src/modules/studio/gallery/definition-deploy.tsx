@@ -71,7 +71,10 @@ function DeployFormView({ templateId, version, onClose }: { templateId: string; 
   const installations = useMagnusResource((signal) => listInstallations(signal), []);
   const choices = useMemo(() => nodeChoices(installations.data ?? []).filter((choice) => !choice.disabledReason), [installations.data]);
   const needs = useMemo(() => (built.data ? definitionNeeds(built.data.definition) : null), [built.data]);
+  const [lucentNode,setLucentNode]=useState('');
   const [form, setForm] = useState<DeployForm>({ nodeId: '', profileId: '', alias: '' });
+  const retainedLucent=choices.find(choice=>choice.installation.nodeId===form.nodeId)?.installation.extensions?.find(item=>item.name==='@hivemagnus/lucent');
+
   // The Emberpath client key lives here, apart from the form, only until the requests that carry it are sent.
   const [emberpathKey, setEmberpathKey] = useState('');
   const [errors, setErrors] = useState<DeployErrors>({});
@@ -119,6 +122,11 @@ function DeployFormView({ templateId, version, onClose }: { templateId: string; 
     let requests: ReturnType<typeof deployRequests>;
     try {
       requests = deployRequests(form, needs!, emberpathKey);
+      if(lucentNode===form.nodeId && retainedLucent){
+        const receipt={name:'@hivemagnus/lucent' as const,version:retainedLucent.version,
+          integrity:retainedLucent.integrity,package_tree_sha256:retainedLucent.packageTreeSha256};
+        requests.check.lucent=receipt;requests.deploy.lucent=receipt;
+      }
     } finally {
       // The key is in the requests now; the field never holds it again.
       setEmberpathKey('');
@@ -171,6 +179,8 @@ function DeployFormView({ templateId, version, onClose }: { templateId: string; 
       ) : (
         <p role="alert" className="m-0 text-sm text-danger">{errorMessage(installations.error, 'Ardent installations are unavailable')}</p>
       )}
+      {retainedLucent && <label><input type="checkbox" checked={lucentNode===form.nodeId}
+        onChange={event=>setLucentNode(event.target.checked?form.nodeId:'')}/> Install Lucent {retainedLucent.version}</label>}
       <Field label="Profile ID" hint="The new Ardent profile on that node: letters, digits, hyphens and underscores.">
         <TextInput value={form.profileId} required maxLength={64} autoComplete="off" spellCheck={false} aria-invalid={!!errors.profileId} onChange={(profileId) => update({ profileId: profileId.trim() })} />
         {errors.profileId ? <span role="alert" className="text-xs text-danger">{errors.profileId}</span> : null}

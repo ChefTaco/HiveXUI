@@ -85,7 +85,7 @@ function NodeStep({ draft, update, choices, errors }: StepProps & { choices: rea
         {choices.map(({ installation, disabledReason }) => (
           <label key={installation.nodeId} className={cn('agent-wizard-choice', draft.nodeId === installation.nodeId && 'agent-wizard-choice--selected', disabledReason && 'agent-wizard-choice--disabled')}>
             <input type="radio" name="new-agent-node" value={installation.nodeId} checked={draft.nodeId === installation.nodeId} disabled={!!disabledReason}
-              onChange={() => update({ nodeId: installation.nodeId, apiPort: String(suggestPort(installation) ?? '') })} />
+              onChange={() => update({ nodeId: installation.nodeId, lucent: undefined, apiPort: String(suggestPort(installation) ?? '') })} />
             <span className="min-w-0">
               <span className="block font-medium">{installation.nodeName}</span>
               <span className="flex flex-wrap gap-x-2 font-mono text-xs text-text-muted">
@@ -137,6 +137,7 @@ function ModelStep({ draft, update, errors, installation, emberpathKey, setEmber
   const sibling = installation?.profiles.find((profile) => profile.running);
   const known = useMagnusResource((signal) => readResource(installation!.nodeId, sibling!.id, 'skills', skillsSchema, signal), [installation?.nodeId, sibling?.id], { enabled: !!installation && !!sibling });
   const skills = known.data?.skills ?? [];
+  const lucent = installation?.extensions?.find(item => item.name === '@hivemagnus/lucent');
   const toggle = (name: string, on: boolean) => update({ skills: on ? [...draft.skills, name] : draft.skills.filter((item) => item !== name) });
   return (
     <div className="grid gap-5">
@@ -170,6 +171,14 @@ function ModelStep({ draft, update, errors, installation, emberpathKey, setEmber
             </Field>
           </div>
         )}
+      </fieldset>
+      <fieldset className="m-0 grid gap-2 border-0 p-0">
+        <legend className="mb-1">Cognition</legend>
+        <label className="check-field">
+          <input type="checkbox" disabled={!lucent} checked={!!draft.lucent}
+            onChange={event => update({ lucent: event.target.checked && lucent ? { ...lucent, name: '@hivemagnus/lucent' } : undefined })} />
+          Enable Lucent{lucent ? ` ${lucent.version}` : ' (requires a reviewed package on this node)'}
+        </label>
       </fieldset>
       <fieldset className="m-0 grid gap-2 border-0 p-0">
         <legend className="mb-1">Skills</legend>
@@ -218,6 +227,7 @@ function ReviewStep({ draft, installation }: { draft: NewAgentDraft; installatio
         <Fact label="Profile"><span className="font-mono">{draft.profileId}</span> on port <span className="num">{draft.apiPort}</span></Fact>
         <Fact label="Model">{draft.modelKind === 'emberpath' ? <>Emberpath alias <span className="font-mono">{draft.alias}</span></> : <><span className="break-all font-mono">{draft.baseUrl}</span> · <span className="font-mono">{draft.model}</span></>}</Fact>
         {draft.modelKind === 'emberpath' ? <Fact label="Emberpath client key">Entered; Magnus checks it and writes it only to this agent</Fact> : null}
+        {draft.lucent ? <Fact label="Cognition">Lucent {draft.lucent.version}</Fact> : null}
         <Fact label="Skills">{skills.length ? skills.join(', ') : 'Template defaults only'}</Fact>
         <Fact label="HiveMem"><Badge tone="success" dot>Enrolled on deploy</Badge></Fact>
         <Fact label="Largest artifact">{formatMiB(draft.artifactsMaxBytes)}</Fact>

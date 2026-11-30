@@ -5,7 +5,7 @@ import type { Agent, Snapshot } from '../api/endpoints';
 import { PORTRAIT_ACCENTS, PORTRAIT_EMBLEMS, PORTRAIT_PRESETS, type Portrait } from '../room/scene/model';
 import type { AgentDraft, ApplyPart, ApplyResult, DevelopmentRecord, DraftBody } from './api';
 
-export const AGENT_TABS = ['identity', 'capabilities', 'knowledge', 'preview', 'development', 'review'] as const;
+export const AGENT_TABS = ['identity', 'capabilities', 'knowledge', 'preview', 'development', 'cognition', 'review'] as const;
 export type AgentTab = (typeof AGENT_TABS)[number];
 export const TAB_LABEL: Record<AgentTab, string> = {
   identity: 'Identity',
@@ -13,6 +13,7 @@ export const TAB_LABEL: Record<AgentTab, string> = {
   knowledge: 'Knowledge',
   preview: 'Preview',
   development: 'Development',
+  cognition: 'Cognitive Lab',
   review: 'Review',
 };
 export const agentTab = (value: string | null): AgentTab => (AGENT_TABS as readonly string[]).includes(value ?? '') ? (value as AgentTab) : 'identity';

@@ -97,6 +97,7 @@ export const ardentInstallationSchema = z.object({
   checkedAt: z.string(),
   stagedPackage: z.object({ version: z.string(), sha256: z.string() }).nullable().optional(),
   stagedPackageError: z.string().nullable().optional(),
+  extensions:z.array(z.object({name:z.string(),version:z.string(),integrity:z.string(),packageTreeSha256:z.string()})).nullable().optional(),
   /** Bridge features of the node agent. Absent on agents older than the Studio bridge. */
   capabilities: z.object({ studio: z.number().int().min(0).optional() }).optional(),
   /** Held command owners, oldest first. Absent from a Magnus without command reconciliation, which hides the feature. */
