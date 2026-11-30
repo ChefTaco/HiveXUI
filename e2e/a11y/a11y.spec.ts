@@ -83,6 +83,7 @@ const STUDIO_PAGES = [
   { name: 'Studio review', path: `${STUDIO_PROJECT}/review`, ready: 'Deliverables from every agent' },
   { name: 'Studio team assignment', path: `${STUDIO_PROJECT}/team`, ready: 'Design the team' },
   { name: 'Agent Studio', path: '/studio/agents/node-1~lead', ready: 'lead on node-1' },
+  { name: 'Cognitive Lab', path: '/studio/lab/node-1~lead', ready: 'Safety review queue' },
 ];
 for (const { name, path, ready } of STUDIO_PAGES)
   test(`${name} has no serious or critical accessibility violations`, async ({ page }) => {

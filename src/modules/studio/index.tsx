@@ -20,8 +20,9 @@ const AREAS: ReadonlyArray<{ area: StudioArea; label: string }> = [
   { area: 'team', label: 'Team' },
   { area: 'room', label: 'Room' },
   { area: 'agents', label: 'Agents' },
+  { area: 'lab', label: 'Cognitive Lab' },
 ];
-/** The agent each project last opened, so the Agents tab returns to it. */
+/** The agent each project last opened, so the Agents and Cognitive Lab tabs return to it. */
 const lastAgent = new Map<string, string>();
 
 const CONNECTION: Record<StudioConnection['state'], { status: string; label: string }> = {

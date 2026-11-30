@@ -2,6 +2,33 @@
 
 ## [Unreleased]
 
+Planned as 0.19.0.
+
+### Added
+
+- The Cognitive Lab is a Studio area beside Team, Room and Agents (`/studio/lab`,
+  `/studio/p/:projectId/lab`), with an agent picker. Agent Studio's Cognitive Lab tab shows the same
+  Lab and links to the area. For one agent it shows:
+  - a header with the self-model revision, belief and validated counts, the latest Brier score with
+    its resolved and assigned forecasts, the mode and the pending reviews;
+  - Brier score and forecast coverage across the agent's studies, as charts and a table;
+  - the belief list with status, confidence, evidence for and against, tests and lineage;
+  - the safety review queue, with the screen verdict, reasons, screen model and deterministic check
+    failures, and Approve or Reject with a note (approval only allows experiments);
+  - mode change and policy rollback (both confirmed first), the study and calibration buttons, and
+    belief challenges (the scored packet when Lucent can score it, otherwise an unscored task that
+    is linked to the belief);
+  - a developmental timeline.
+
+  The operator parts need the Studio service with the Cognitive Lab routes and a Magnus that relays
+  Lucent (node agent Studio level 7). Without them the Lab says which upgrade it needs and shows what
+  the development records hold.
+
+### Changed
+
+- The vendored Ardent Project Studio browser contract is refreshed with the Cognitive Lab routes and
+  the `evidence-selection/2` and `evidence-selection/calibrate` studies.
+
 ## [0.18.0] - 2026-11-30
 
 - Agent Studio adds the Cognitive Lab for Lucent profiles. Operators can run studies, challenge an effective-date hypothesis, inspect and export the evidence, and import matched comparison reports into a project. Fleet’s New Agent wizard and Studio’s definition gallery both offer Lucent when the selected node reports a reviewed package.

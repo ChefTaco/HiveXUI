@@ -20,6 +20,7 @@ const AREAS = {
   room: () => import('./room/room-page'),
   review: () => import('./review/page'),
   agents: () => import('./agents/page'),
+  lab: () => import('./lab/page'),
 };
 /** Loads every project area's chunk; a page opened afterwards renders without waiting. */
 export const preloadStudioAreas = (): Promise<unknown> => Promise.all(Object.values(AREAS).map((load) => load()));
@@ -27,6 +28,7 @@ const TeamDesigner = lazy(() => AREAS.team().then((module) => ({ default: module
 const ConversationRoom = lazy(() => AREAS.room().then((module) => ({ default: module.ConversationRoom })));
 const ProjectReview = lazy(() => AREAS.review().then((module) => ({ default: module.ProjectReview })));
 const AgentStudio = lazy(() => AREAS.agents().then((module) => ({ default: module.AgentStudio })));
+const CognitiveLabPage = lazy(() => AREAS.lab().then((module) => ({ default: module.CognitiveLabPage })));
 
 const AREA_LOADING = (
   <Panel aria-busy="true">
@@ -46,6 +48,10 @@ const PURPOSE: Record<StudioMatch['route']['id'], string> = {
   room: "this project's conversation room and transcript",
   'project-agent': "this agent's work in this project",
   review: "this project's deliverables and their review",
+  lab: "the Cognitive Lab: each agent's self-model, studies and safety reviews",
+  'lab-agent': "this agent's self-model, studies and safety reviews",
+  'project-lab': "the Cognitive Lab for this project's agents",
+  'project-lab-agent': "this agent's self-model, studies and safety reviews",
 };
 
 /**
@@ -135,6 +141,11 @@ function header(match: StudioMatch): { description: string; actions?: ReactNode 
       return { description: 'Deliverables from every agent in this project, with their revisions and comments.' };
     case 'project':
       return { description: `Project ${match.projectId ?? ''}` };
+    case 'lab':
+    case 'lab-agent':
+    case 'project-lab':
+    case 'project-lab-agent':
+      return { description: 'Lucent’s self-model, studies and safety reviews for one agent.' };
   }
 }
 
@@ -160,6 +171,11 @@ function implemented(match: StudioMatch): ReactNode {
       return <AgentStudio agentRef={match.agentRef!} projectId={match.projectId} />;
     case 'room':
       return <ConversationRoom projectId={match.projectId!} />;
+    case 'lab':
+    case 'lab-agent':
+    case 'project-lab':
+    case 'project-lab-agent':
+      return <CognitiveLabPage agentRef={match.agentRef} projectId={match.projectId} />;
     default:
       return null;
   }
