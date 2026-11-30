@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+### Changed
+
+- The vendored Magnus browser contract is re-synced from Magnus 4.0.0 (`a5cc750`). It adds the
+  `GET /hermes/summary`, `GET /heartbeat/stream/stats` and `POST /discovery/scan` schemas and route
+  entries, which HiveXUI does not call yet, and caps the `POST /topology/scan` probe timeout at
+  15000 ms. The fleet map's scan sends no probe timeout, as before, and now takes its body type from
+  the contract. HiveXUI uses none of the settings or console routes Magnus 4 removed (external IAM
+  mode, the console's embedded Emberpath admin proxy), so it works with Magnus 3.0.0 through 4.0.0
+  as before.
+
 ## [0.17.0] - 2026-11-29
 
 ### Upgrade notes

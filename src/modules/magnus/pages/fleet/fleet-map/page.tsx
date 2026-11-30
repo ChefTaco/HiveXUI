@@ -11,7 +11,7 @@ import { FxPanel, latencyTone, PageItem, TONE_TEXT, useReducedMotion } from '../
 import Link from '../../../navigation';
 import { useMagnusSession, WRITE_ROLES } from '../../../session';
 import { FleetMapCanvas } from './canvas';
-import { fleetOnly, topologyResponseSchema, type TopologyMap, type TopologyNode } from './schemas';
+import { fleetOnly, topologyResponseSchema, topologyScanBody, type TopologyMap, type TopologyNode } from './schemas';
 
 const TOPOLOGY_POLL_MS = 30_000;
 const COMMANDS_POLL_MS = 5000;
@@ -43,7 +43,7 @@ export default function FleetMapPage() {
   async function scan() {
     setScanning(true);
     try {
-      topology.setData(fleetOnly((await magnus.post('/topology/scan', topologyResponseSchema, { body: {} })).data));
+      topology.setData(fleetOnly((await magnus.post('/topology/scan', topologyResponseSchema, { body: topologyScanBody })).data));
     } catch (error) {
       toast.error('The scan failed', errorMessage(error));
     } finally {

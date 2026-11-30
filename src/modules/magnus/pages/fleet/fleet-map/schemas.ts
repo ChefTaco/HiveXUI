@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { topologyScanRequestSchema } from '@contracts/magnus/browser';
 
 // No contract yet: GET /topology and POST /topology/scan are browser routes outside the first wave.
 // Shape from services/control-api/src/services/topology-service.ts in Magnus.
@@ -32,6 +33,12 @@ const topologyMapSchema = z.object({
   scannedAt: z.string(),
 });
 export const topologyResponseSchema = z.object({ success: z.literal(true), data: topologyMapSchema });
+
+/**
+ * The POST /topology/scan body. It names no probeTimeoutMs, so Magnus uses its own default;
+ * Magnus 4 refuses one above 15000 ms.
+ */
+export const topologyScanBody = {} satisfies z.input<typeof topologyScanRequestSchema>;
 
 export type TopologyMap = z.output<typeof topologyMapSchema>;
 export type TopologyNode = z.output<typeof topologyNodeSchema>;
