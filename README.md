@@ -325,7 +325,7 @@ explicitly rotating a replacement and updating the owning agent's protected conf
 With `magnus` in `products`, the fleet pages are the module at `/fleet`, signed in through Oathweave
 like every other product. See `src/modules/magnus/PORTING.md`.
 
-The module reads Magnus 3.x per-node credentials (its vendored browser contract is based on Magnus 4.0.0, `6ff923d`, with reviewed Lucent provisioning).
+The module reads Magnus per-node credentials, from Magnus 3.0.0 through Magnus 4. Its vendored browser contract includes reviewed Lucent provisioning and the Emberpath client key routes.
 Nodes has a Node key column and, for
 administrators and operators, a Node credentials panel: the `NODE_AUTH_MODE` in force and whether it
 was set or is the default (`enforce` since Magnus 3.0.0), a warning for an explicit, deprecated
