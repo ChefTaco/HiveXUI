@@ -191,6 +191,7 @@ export const configValidationSchema = z.object({ valid: z.boolean(), runtime_pro
 export const peerValidationSchema = z.object({ valid: z.boolean(), peers: z.number() });
 export const taskAcceptedSchema = z.object({ task_id: z.string(), state: z.string() });
 export const serviceStateSchema = z.object({ service: z.string(), running: z.boolean() });
+export type ServiceState = z.output<typeof serviceStateSchema>;
 export const packageInstalledSchema = z.object({ installed: z.boolean(), version: z.string(), changed: z.boolean().optional() });
 /** An action whose answer the page reports but does not depend on. */
 export const anyActionSchema = z.unknown();

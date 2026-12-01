@@ -1,7 +1,7 @@
 // New Agent: creates an Ardent agent on a fleet node through Magnus (POST /ardent/agents) and follows
 // the deploy operation step by step. The fleet profiles page shows it inline; the Studio can host the
 // same component in a Drawer and hear the new agent through onDone.
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ArrowLeft, ArrowRight, Brain, ExternalLink, Rocket, RotateCcw } from 'lucide-react';
 import { Badge, Button, Field, Select, TextArea, TextInput, Toggle } from '@ui';
 import { cn } from '@lib/cn';
@@ -138,6 +138,7 @@ function ModelStep({ draft, update, errors, installation, emberpathKey, setEmber
   const known = useMagnusResource((signal) => readResource(installation!.nodeId, sibling!.id, 'skills', skillsSchema, signal), [installation?.nodeId, sibling?.id], { enabled: !!installation && !!sibling });
   const skills = known.data?.skills ?? [];
   const lucent = installation?.extensions?.find(item => item.name === '@hivemagnus/lucent');
+  const lucentHint = useId();
   const toggle = (name: string, on: boolean) => update({ skills: on ? [...draft.skills, name] : draft.skills.filter((item) => item !== name) });
   return (
     <div className="grid gap-5">
@@ -175,10 +176,14 @@ function ModelStep({ draft, update, errors, installation, emberpathKey, setEmber
       <fieldset className="m-0 grid gap-2 border-0 p-0">
         <legend className="mb-1">Cognition</legend>
         <label className="check-field">
-          <input type="checkbox" disabled={!lucent} checked={!!draft.lucent}
+          <input type="checkbox" disabled={!lucent} checked={!!draft.lucent} aria-describedby={lucentHint}
             onChange={event => update({ lucent: event.target.checked && lucent ? { ...lucent, name: '@hivemagnus/lucent' } : undefined })} />
           Enable Lucent{lucent ? ` ${lucent.version}` : ' (requires a reviewed package on this node)'}
         </label>
+        <p id={lucentHint} className="field-hint m-0">
+          {LUCENT_HINT} In the profile YAML (Configuration tab), <code>plugins_config.lucent.screen</code> sets that screen model; with a reasoning model
+          on llama.cpp, <code>providers.llamacpp.thinking: false</code> (Ardent 3.8.2 or later) makes Lucent's calls much faster.
+        </p>
       </fieldset>
       <fieldset className="m-0 grid gap-2 border-0 p-0">
         <legend className="mb-1">Skills</legend>
@@ -214,6 +219,10 @@ function ModelStep({ draft, update, errors, installation, emberpathKey, setEmber
   );
 }
 
+/** Lucent's state store starts in mode off: nothing is recorded until an operator picks a mode. */
+const LUCENT_STARTS_OFF = "It starts Off; choose a mode in Studio's Cognitive Lab.";
+const LUCENT_HINT = "An optional self-observation extension. It starts Off and records nothing until you choose a mode in Studio's Cognitive Lab, where studies and calibrations run extra model calls as ordinary tasks and agent-written strategies wait for operator review until a screen model is set.";
+
 const Fact = ({ label, children }: { label: string; children: ReactNode }) => (
   <div className="agent-wizard-fact"><dt className="text-xs text-text-muted">{label}</dt><dd className="m-0 break-words text-sm">{children}</dd></div>
 );
@@ -227,7 +236,7 @@ function ReviewStep({ draft, installation }: { draft: NewAgentDraft; installatio
         <Fact label="Profile"><span className="font-mono">{draft.profileId}</span> on port <span className="num">{draft.apiPort}</span></Fact>
         <Fact label="Model">{draft.modelKind === 'emberpath' ? <>Emberpath alias <span className="font-mono">{draft.alias}</span></> : <><span className="break-all font-mono">{draft.baseUrl}</span> · <span className="font-mono">{draft.model}</span></>}</Fact>
         {draft.modelKind === 'emberpath' ? <Fact label="Emberpath client key">Entered; Magnus checks it and writes it only to this agent</Fact> : null}
-        {draft.lucent ? <Fact label="Cognition">Lucent {draft.lucent.version}</Fact> : null}
+        {draft.lucent ? <Fact label="Cognition">Lucent {draft.lucent.version}. {LUCENT_STARTS_OFF}</Fact> : null}
         <Fact label="Skills">{skills.length ? skills.join(', ') : 'Template defaults only'}</Fact>
         <Fact label="HiveMem"><Badge tone="success" dot>Enrolled on deploy</Badge></Fact>
         <Fact label="Largest artifact">{formatMiB(draft.artifactsMaxBytes)}</Fact>
@@ -373,6 +382,7 @@ function Wizard({ installations: given, onDone, onCancel, onDeployStarted, onDep
             ) : null}
             {status === 'failed' && operation ? <NodeCommandOwners key={operation.attempts} nodeId={operation.nodeId} /> : null}
             {status === 'succeeded' ? <p role="status" className="m-0 text-sm text-success">The agent is running with its identity, model and HiveMem memory.</p> : null}
+            {status === 'succeeded' && draft.lucent ? <p className="m-0 text-sm text-text-muted">Lucent {draft.lucent.version} is installed. {LUCENT_STARTS_OFF}</p> : null}
           </div>
         ) : null}
         {problem ? <p role="alert" className="m-0 mt-3 break-words text-sm text-danger">{problem}</p> : null}

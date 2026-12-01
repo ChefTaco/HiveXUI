@@ -78,9 +78,12 @@ function OverviewTab({ nodeId, profileId, running, backend }: ProfileRef & { run
   );
 }
 
-function ConfigurationTab({ nodeId, profileId }: ProfileRef) {
+/** What a tab with a "restart to activate" save needs: whether the profile runs, and what to refresh after a restart. */
+type RestartProps = { running: boolean; onRestarted: () => void };
+
+function ConfigurationTab({ nodeId, profileId, running, onRestarted }: ProfileRef & { running: boolean | undefined; onRestarted: () => void }) {
   const tab = useMagnusResource((signal) => readResource(nodeId, profileId, 'config', revisionedTextSchema, signal));
-  return <TabBody tab={tab} name="The configuration" render={(entry) => <ConfigEditor nodeId={nodeId} profileId={profileId} entry={entry} />} />;
+  return <TabBody tab={tab} name="The configuration" render={(entry) => <ConfigEditor nodeId={nodeId} profileId={profileId} entry={entry} running={running} onRestarted={onRestarted} />} />;
 }
 
 function IdentityTab({ nodeId, profileId }: ProfileRef) {
@@ -91,7 +94,7 @@ function IdentityTab({ nodeId, profileId }: ProfileRef) {
   return <TabBody tab={tab} name="The identity files" render={({ soul, identity }) => <IdentityEditor nodeId={nodeId} profileId={profileId} soul={soul} identity={identity} />} />;
 }
 
-function ProvidersTab({ nodeId, profileId, running }: ProfileRef & { running: boolean }) {
+function ProvidersTab({ nodeId, profileId, running, onRestarted }: ProfileRef & RestartProps) {
   const tab = useMagnusResource(async (signal) => {
     const [status, config] = await Promise.all([readResource(nodeId, profileId, 'providers', providersSchema, signal), readResource(nodeId, profileId, 'config', revisionedTextSchema, signal)]);
     return { status, config };
@@ -114,14 +117,14 @@ function ProvidersTab({ nodeId, profileId, running }: ProfileRef & { running: bo
             </FxPanel>
           ))}
         </div>
-        <SettingsForm key={config.revision} nodeId={nodeId} profileId={profileId} entry={config} section="providers" running={running} className="mt-3" />
+        <SettingsForm key={config.revision} nodeId={nodeId} profileId={profileId} entry={config} section="providers" running={running} onRestarted={onRestarted} className="mt-3" />
         {status.selected === 'codex' ? <CodexNodePanel nodeId={nodeId} /> : null}
       </>
     )} />
   );
 }
 
-function ChannelsTab({ nodeId, profileId, running }: ProfileRef & { running: boolean }) {
+function ChannelsTab({ nodeId, profileId, running, onRestarted }: ProfileRef & RestartProps) {
   const tab = useMagnusResource(async (signal) => {
     const [status, config] = await Promise.all([readResource(nodeId, profileId, 'channels', channelsSchema, signal), readResource(nodeId, profileId, 'config', revisionedTextSchema, signal)]);
     return { status, config };
@@ -137,13 +140,13 @@ function ChannelsTab({ nodeId, profileId, running }: ProfileRef & { running: boo
             </FxPanel>
           ))}
         </div>
-        <SettingsForm key={config.revision} nodeId={nodeId} profileId={profileId} entry={config} section="channels" running={running} className="mt-3" />
+        <SettingsForm key={config.revision} nodeId={nodeId} profileId={profileId} entry={config} section="channels" running={running} onRestarted={onRestarted} className="mt-3" />
       </>
     )} />
   );
 }
 
-function PeersTab({ nodeId, profileId, running }: ProfileRef & { running: boolean }) {
+function PeersTab({ nodeId, profileId, running, onRestarted }: ProfileRef & RestartProps) {
   const tab = useMagnusResource(async (signal) => {
     const [status, config] = await Promise.all([readResource(nodeId, profileId, 'peers', peersSchema, signal), readResource(nodeId, profileId, 'peers/config', revisionedTextSchema, signal)]);
     return { peers: status.peers, config };
@@ -160,13 +163,13 @@ function PeersTab({ nodeId, profileId, running }: ProfileRef & { running: boolea
             </FxPanel>
           )) : <FxPanel padding="sm"><p className="m-0 text-sm text-text-muted">No authorized peers are configured for this profile.</p></FxPanel>}
         </div>
-        <PeerEditor nodeId={nodeId} profileId={profileId} entry={config} running={running} className="mt-3" />
+        <PeerEditor nodeId={nodeId} profileId={profileId} entry={config} running={running} onRestarted={onRestarted} className="mt-3" />
       </>
     )} />
   );
 }
 
-function SkillsTab({ nodeId, profileId, studioLevel, nodeName }: ProfileRef & { studioLevel: number | null; nodeName?: string | undefined }) {
+function SkillsTab({ nodeId, profileId, studioLevel, nodeName, running, onRestarted }: ProfileRef & { studioLevel: number | null; nodeName?: string | undefined; running: boolean | undefined; onRestarted: () => void }) {
   // The newest configuration revision a skill switch answered, the base for enabling an installed skill.
   const [revision, setRevision] = useState<string | null>(null);
   const tab = useMagnusResource(async (signal) => {
@@ -181,7 +184,7 @@ function SkillsTab({ nodeId, profileId, studioLevel, nodeName }: ProfileRef & { 
   return (
     <TabBody tab={tab} name="The skills" render={({ skills, revision: loaded, memory }) => (
       <>
-        <SkillList key={skillListKey(skills, loaded)} nodeId={nodeId} profileId={profileId} initial={skills} initialRevision={loaded} onChange={(_skills, next) => setRevision(next)} />
+        <SkillList key={skillListKey(skills, loaded)} nodeId={nodeId} profileId={profileId} initial={skills} initialRevision={loaded} profileRunning={running} onRestarted={onRestarted} onChange={(_skills, next) => setRevision(next)} />
         <RequireRole roles={ADMIN_ONLY}>
           <SkillCatalog
             className="mt-4"
@@ -330,6 +333,8 @@ export default function ArdentProfilePage() {
   const profile = installation.data?.profiles.find((item) => item.id === ref?.profileId);
   const running = profile?.running ?? false;
   const credentialExpired = hiveMemCredentialView(profile?.hivemem)?.kind === 'expired';
+  // A restart from an editor refreshes the node's inventory (the Running badge) without remounting the tab and its outcome.
+  const restarted = () => void installation.refresh();
   const back = <Link href="/ardent/profiles" className="inline-flex items-center gap-1 text-sm"><ArrowLeft className="size-4" /> Profiles</Link>;
   if (!ref) {
     return (
@@ -377,12 +382,12 @@ export default function ArdentProfilePage() {
       </PageItem>
       <PageItem key={`${tab}:${refreshKey}`}>
         {tab === 'Overview' ? <OverviewTab nodeId={nodeId} profileId={profileId} running={profile?.running} backend={profile?.backend} /> : null}
-        {tab === 'Configuration' ? <ConfigurationTab nodeId={nodeId} profileId={profileId} /> : null}
+        {tab === 'Configuration' ? <ConfigurationTab nodeId={nodeId} profileId={profileId} running={profile?.running} onRestarted={restarted} /> : null}
         {tab === 'Identity' ? <IdentityTab nodeId={nodeId} profileId={profileId} /> : null}
-        {tab === 'Providers' ? <ProvidersTab nodeId={nodeId} profileId={profileId} running={running} /> : null}
-        {tab === 'Channels' ? <ChannelsTab nodeId={nodeId} profileId={profileId} running={running} /> : null}
-        {tab === 'Peers' ? <PeersTab nodeId={nodeId} profileId={profileId} running={running} /> : null}
-        {tab === 'Skills' ? <SkillsTab nodeId={nodeId} profileId={profileId} studioLevel={installation.data ? installation.data.capabilities?.studio ?? 0 : null} nodeName={installation.data?.nodeName} /> : null}
+        {tab === 'Providers' ? <ProvidersTab nodeId={nodeId} profileId={profileId} running={running} onRestarted={restarted} /> : null}
+        {tab === 'Channels' ? <ChannelsTab nodeId={nodeId} profileId={profileId} running={running} onRestarted={restarted} /> : null}
+        {tab === 'Peers' ? <PeersTab nodeId={nodeId} profileId={profileId} running={running} onRestarted={restarted} /> : null}
+        {tab === 'Skills' ? <SkillsTab nodeId={nodeId} profileId={profileId} studioLevel={installation.data ? installation.data.capabilities?.studio ?? 0 : null} nodeName={installation.data?.nodeName} running={profile?.running} onRestarted={restarted} /> : null}
         {tab === 'Tasks & Artifacts' ? <TasksTab nodeId={nodeId} profileId={profileId} transfer={profile?.capabilities?.artifact_transfer ?? 1} initialTask={search.get('task')} onChanged={() => setRefreshKey((value) => value + 1)} /> : null}
         {tab === 'API Reference' ? <ApiTab nodeId={nodeId} profileId={profileId} /> : null}
       </PageItem>

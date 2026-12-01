@@ -6,6 +6,7 @@ import { FxPanel } from '../../../../effects';
 import { ActionConfirm } from '../../../../ui/action-confirm';
 import { magnusProfileClient, type ArdentProfileClient } from '../api';
 import { parseIdList } from '../logic';
+import { RestartOffer, serviceFeedback } from '../service-action';
 import {
   anyActionSchema,
   configValidationSchema,
@@ -18,6 +19,7 @@ import {
   type ArdentSkill,
   type MemoryStatus,
   type RevisionedText,
+  type ServiceState,
 } from '../schemas';
 import { readYamlValue, setYamlValue, YamlSettingsError } from '../yaml-settings';
 import { skillStateLabel } from './skill-catalog-logic';
@@ -35,8 +37,30 @@ export interface EditorProps extends ProfileRef {
   /** Where actions and reads go. Defaults to the node, through Magnus. */
   client?: ArdentProfileClient | undefined;
   className?: string | undefined;
+  /** After the operator restarted the profile from an editor's Restart offer, with the service state the node reported. */
+  onRestarted?: ((state: ServiceState) => void) | undefined;
 }
 const useClient = ({ nodeId, profileId, client }: EditorProps): ArdentProfileClient => useMemo(() => client ?? magnusProfileClient(nodeId, profileId), [client, nodeId, profileId]);
+
+/**
+ * For a saved change that activates on restart: `offer` is the Restart button to show under the
+ * outcome while `pending`, and a restart replaces the outcome with what the node reported.
+ */
+function useRestartOffer(editor: EditorProps, client: ArdentProfileClient, setFeedback: (text: string) => void) {
+  const [pending, setPending] = useState(false);
+  const offer = pending ? (
+    <RestartOffer
+      client={client}
+      profileId={editor.profileId}
+      onRestarted={(state) => {
+        setPending(false);
+        setFeedback(`Profile restarted. ${serviceFeedback(editor.profileId, state)}`);
+        editor.onRestarted?.(state);
+      }}
+    />
+  ) : null;
+  return { offer, setPending };
+}
 
 export function Outcome({ feedback, error }: { feedback?: string | undefined; error?: string | undefined }) {
   return (
@@ -81,17 +105,20 @@ export function ActionButton({ action, target, body, label, disabled, confirm, o
   );
 }
 
-export function ConfigEditor({ entry, onSaved, ...editor }: EditorProps & { entry: RevisionedText; onSaved?: (entry: RevisionedText) => void }) {
+/** The raw profile YAML. `running` false says the profile is stopped, so a save offers no restart. */
+export function ConfigEditor({ entry, onSaved, running, ...editor }: EditorProps & { entry: RevisionedText; onSaved?: (entry: RevisionedText) => void; running?: boolean | undefined }) {
   const client = useClient(editor);
   const [draft, setDraft] = useState(entry.text);
   const [saved, setSaved] = useState(entry);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState('');
   const [error, setError] = useState('');
+  const restart = useRestartOffer(editor, client, setFeedback);
   async function act(action: 'config-validate' | 'config-save') {
     setBusy(true);
     setFeedback('');
     setError('');
+    restart.setPending(false);
     try {
       if (action === 'config-validate') {
         const result = await client.action(action, configValidationSchema, { body: { text: draft } });
@@ -102,7 +129,8 @@ export function ConfigEditor({ entry, onSaved, ...editor }: EditorProps & { entr
         const next = { text: draft, revision: result.revision };
         setSaved(next);
         onSaved?.(next);
-        setFeedback('Saved on the node. Restart this profile to activate the new configuration.');
+        setFeedback(running === false ? 'Saved on the node. The new configuration activates when this profile starts.' : 'Saved on the node. Restart this profile to activate the new configuration.');
+        restart.setPending(running !== false);
       }
     } catch (caught) {
       setError(errorMessage(caught, 'The configuration action failed'));
@@ -119,6 +147,7 @@ export function ConfigEditor({ entry, onSaved, ...editor }: EditorProps & { entr
         <Button size="sm" variant="ghost" disabled={busy || draft === saved.text} onClick={() => setDraft(saved.text)}>Discard</Button>
       </div>
       <Outcome feedback={feedback} error={error} />
+      {restart.offer}
     </FxPanel>
   );
 }
@@ -276,10 +305,12 @@ function SettingsFields({ entry, section, running, initial, rawEditorHint, onSav
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [feedback, setFeedback] = useState('');
+  const restart = useRestartOffer(editor, client, setFeedback);
   async function save() {
     setBusy(true);
     setError('');
     setFeedback('');
+    restart.setPending(false);
     try {
       let next = saved.text;
       const set = (path: string[], value: string | boolean | readonly number[]) => {
@@ -303,6 +334,7 @@ function SettingsFields({ entry, section, running, initial, rawEditorHint, onSav
       setSaved(savedEntry);
       onSaved?.(savedEntry);
       setFeedback(running ? 'Saved. Restart this profile to activate the new settings.' : 'Saved. Settings activate when this profile starts.');
+      restart.setPending(running);
     } catch (caught) {
       setError(errorMessage(caught, 'The settings could not be saved'));
     } finally {
@@ -334,6 +366,7 @@ function SettingsFields({ entry, section, running, initial, rawEditorHint, onSav
         <span className="text-xs text-text-muted">Credential values stay in the profile environment file.</span>
       </div>
       <Outcome feedback={feedback} error={error} />
+      {restart.offer}
     </FxPanel>
   );
 }
@@ -346,10 +379,12 @@ export function PeerEditor({ entry, running, ...editor }: EditorProps & { entry:
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [feedback, setFeedback] = useState('');
+  const restart = useRestartOffer(editor, client, setFeedback);
   async function save() {
     setBusy(true);
     setError('');
     setFeedback('');
+    restart.setPending(false);
     try {
       const validation = await client.action('peer-validate', peerValidationSchema, { body: { text } });
       if (!validation.valid) throw new Error('The peer configuration failed validation');
@@ -357,6 +392,7 @@ export function PeerEditor({ entry, running, ...editor }: EditorProps & { entry:
       setRevision(result.revision);
       setSavedText(text);
       setFeedback(`${validation.peers} peer routes saved. ${running ? 'Restart this profile to activate them.' : 'They activate when this profile starts.'}`);
+      restart.setPending(running);
     } catch (caught) {
       setError(errorMessage(caught, 'The peers could not be saved'));
     } finally {
@@ -368,21 +404,23 @@ export function PeerEditor({ entry, running, ...editor }: EditorProps & { entry:
       <TextArea aria-label="Peer YAML" spellCheck={false} value={text} onChange={setText} className="min-h-56 w-full resize-y font-mono text-xs" />
       <div className="mt-3"><Button size="sm" variant="primary" loading={busy} disabled={text === savedText} onClick={() => void save()}>{busy ? 'Saving…' : 'Validate and save'}</Button></div>
       <Outcome feedback={feedback} error={error} />
+      {restart.offer}
     </FxPanel>
   );
 }
 
-/** The profile's local skills, each with an enable switch. */
 /**
  * The profile's skills with a switch each. `enabled` is the saved configuration's state, which a
  * switch changes; `running`, when given, is what the running profile loaded, and a difference says
- * the change applies after a restart.
+ * the change applies after a restart. `profileRunning` false says the profile is stopped, so a
+ * switch offers no restart.
  */
-export function SkillList({ initial, initialRevision, onChange, description = 'Working methods available to this profile', ...editor }: EditorProps & {
+export function SkillList({ initial, initialRevision, onChange, profileRunning, description = 'Working methods available to this profile', ...editor }: EditorProps & {
   initial: ReadonlyArray<ArdentSkill & { running?: boolean }>;
   initialRevision: string;
   /** After a switch, with the skills and the configuration revision as the node now has them. */
   onChange?: (skills: ReadonlyArray<ArdentSkill & { running?: boolean }>, revision: string) => void;
+  profileRunning?: boolean | undefined;
   description?: string;
 }) {
   const client = useClient(editor);
@@ -391,17 +429,22 @@ export function SkillList({ initial, initialRevision, onChange, description = 'W
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const [feedback, setFeedback] = useState('');
+  const restart = useRestartOffer(editor, client, setFeedback);
   async function toggle(skill: ArdentSkill & { running?: boolean }) {
     setBusy(skill.name);
     setError('');
     setFeedback('');
+    restart.setPending(false);
     try {
       const result = await client.action('skill-set', revisionSchema, { body: { enabled: !skill.enabled, revision }, target: skill.name });
       const next = skills.map((item) => (item.name === skill.name ? { ...item, enabled: !skill.enabled } : item));
       setRevision(result.revision);
       setSkills(next);
       onChange?.(next, result.revision);
-      setFeedback(`${skill.name} ${skill.enabled ? 'disabled' : 'enabled'}. Restart the profile to activate.`);
+      // A restart is due unless every skill the running profile reported already matches its switch.
+      const waiting = profileRunning !== false && next.some((item) => (item.running === undefined ? item.name === skill.name : item.enabled !== item.running));
+      setFeedback(`${skill.name} ${skill.enabled ? 'disabled' : 'enabled'}.${profileRunning === false ? ' It applies when the profile starts.' : waiting ? ' Restart the profile to activate.' : ''}`);
+      restart.setPending(waiting);
     } catch (caught) {
       setError(errorMessage(caught, 'The skill could not be changed'));
     } finally {
@@ -433,6 +476,7 @@ export function SkillList({ initial, initialRevision, onChange, description = 'W
         </div>
       )}
       <Outcome feedback={feedback} error={error} />
+      {restart.offer}
     </div>
   );
 }

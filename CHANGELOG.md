@@ -2,6 +2,32 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- A profile change that activates on restart can be restarted where it was made. On the Magnus
+  Ardent profile page, saving the profile YAML, provider or channel settings, peers or a skill
+  switch on a running profile now offers **Restart profile** beside "Restart this profile to
+  activate…", instead of sending the operator to Installations. It is the Installations page's
+  Restart: the same Magnus action (`service-restart`), the same confirmation ("Work it is doing now
+  is interrupted.") and the node's acknowledgement, and it refreshes the profile's Running badge.
+  Agent Studio's model settings and skill switches offer it too. For a stopped profile a save says
+  the change applies when the profile starts, and a skill switched back to what the running profile
+  loaded no longer asks for a restart.
+
+### Changed
+
+- New Agent explains the Lucent option on the Model step: Lucent is an optional self-observation
+  extension that starts Off and records nothing until a mode is chosen in Studio's Cognitive Lab,
+  whose studies and calibrations run extra model calls as ordinary tasks; agent-written strategies
+  wait for operator review until a screen model is set (`plugins_config.lucent.screen`); and a
+  reasoning model on llama.cpp is much faster there with `providers.llamacpp.thinking: false`
+  (Ardent 3.8.2 or later). The Review step's Cognition row and the deploy success screen repeat
+  that Lucent starts Off.
+- The Cognitive Lab's safety review queue says how to configure a screen model when a strategy's
+  screen verdict is `unavailable` (no independent screen model): set `plugins_config.lucent.screen`
+  (`base_url`, `model`, optional `api_key_env`) in the profile YAML, preferably a different model
+  from the agent's. It is shown once for the queue, not per strategy.
+
 ## [0.19.0] - 2026-11-30
 
 ### Added
