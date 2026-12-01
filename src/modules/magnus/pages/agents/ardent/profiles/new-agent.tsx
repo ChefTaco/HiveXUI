@@ -10,7 +10,7 @@ import { useMagnusResource } from '../../../../api/use-resource';
 import { ADMIN_ONLY, RequireRole } from '../../../../session';
 import { identityFileName } from '../profile/editors';
 import { deployAgent, listInstallations, readResource, resumeAgentOperation } from '../api';
-import { skillsSchema, type ArdentInstallation } from '../schemas';
+import { providersSchema, skillsSchema, type ArdentInstallation } from '../schemas';
 import { NodeCommandOwners } from '../command-owners';
 import { agentOperationError, OperationChecklist, useAgentOperation } from './agent-operation';
 import { EmberpathKeyField } from './emberpath-key-field';
@@ -132,11 +132,23 @@ function IdentityStep({ draft, update, errors }: StepProps) {
   );
 }
 
+/** A sibling's selected llama.cpp endpoint and model, when both are literal values (not ${ENV} references). */
+function sameModel(providers: { selected?: string | null | undefined; llamacpp?: Record<string, unknown> | undefined } | undefined) {
+  const entry = providers?.selected === 'llamacpp' ? providers.llamacpp : undefined;
+  const baseUrl = entry?.base_url, model = entry?.model;
+  if (typeof baseUrl !== 'string' || typeof model !== 'string' || !/^https?:\/\//.test(baseUrl) || !model || model.includes('${')) return undefined;
+  return { baseUrl, model };
+}
+
 function ModelStep({ draft, update, errors, installation, emberpathKey, setEmberpathKey }: StepProps & { installation: ArdentInstallation | undefined; emberpathKey: string; setEmberpathKey: (key: string) => void }) {
   // The skills a running profile on the node reports: every profile on a node shares its skill directory.
   const sibling = installation?.profiles.find((profile) => profile.running);
   const known = useMagnusResource((signal) => readResource(installation!.nodeId, sibling!.id, 'skills', skillsSchema, signal), [installation?.nodeId, sibling?.id], { enabled: !!installation && !!sibling });
   const skills = known.data?.skills ?? [];
+  // The llama.cpp model a running profile on this node already uses, offered with one click.
+  const siblingProviders = useMagnusResource((signal) => readResource(installation!.nodeId, sibling!.id, 'providers', providersSchema, signal), [installation?.nodeId, sibling?.id], { enabled: !!installation && !!sibling });
+  const reuse = sameModel(siblingProviders.data);
+  const reusing = draft.modelKind === 'llamacpp' && draft.baseUrl === reuse?.baseUrl && draft.model === reuse?.model;
   const lucent = installation?.extensions?.find(item => item.name === '@hivemagnus/lucent');
   const lucentHint = useId();
   const toggle = (name: string, on: boolean) => update({ skills: on ? [...draft.skills, name] : draft.skills.filter((item) => item !== name) });
@@ -144,6 +156,16 @@ function ModelStep({ draft, update, errors, installation, emberpathKey, setEmber
     <div className="grid gap-5">
       <fieldset className="m-0 grid gap-3 border-0 p-0">
         <legend className="mb-1">Model</legend>
+        {reuse && sibling && !reusing ? (
+          <p className="m-0 flex flex-wrap items-center gap-2 text-sm">
+            <span>
+              {sibling.id} on this node uses <span className="font-mono">{reuse.model}</span> at <span className="break-all font-mono">{reuse.baseUrl}</span>.
+            </span>
+            <Button size="sm" onClick={() => update({ modelKind: 'llamacpp', baseUrl: reuse.baseUrl, model: reuse.model })}>
+              Use the same model
+            </Button>
+          </p>
+        ) : null}
         <div className="agent-wizard-pair">
           {([['emberpath', 'Emberpath alias', 'A model alias served by the Emberpath gateway Magnus is configured with.'], ['llamacpp', 'llama.cpp server', 'Any OpenAI-compatible server, by URL and model name.']] as const).map(([kind, label, hint]) => (
             <label key={kind} className={cn('agent-wizard-choice', draft.modelKind === kind && 'agent-wizard-choice--selected')}>

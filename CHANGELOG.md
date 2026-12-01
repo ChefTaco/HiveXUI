@@ -14,8 +14,17 @@
   the change applies when the profile starts, and a skill switched back to what the running profile
   loaded no longer asks for a restart.
 
+- The Cognitive Lab follows a running study or calibration. Its evidence refreshes every ten
+  seconds while the run is queued or running, says how many model calls have answered so far, and
+  when the run ends the results, beliefs, review queue and timeline refresh by themselves. After a
+  page reload the Lab opens the run still in progress instead of the last completed study, so it
+  no longer looks as if nothing is happening until the page is reloaded again.
+
 ### Changed
 
+- New Agent offers the llama.cpp model another running profile on the node already uses ("Use the
+  same model"), so a second agent on a fresh installation does not start from the Emberpath alias
+  choice that needs a provider, an alias and a client key first.
 - New Agent explains the Lucent option on the Model step: Lucent is an optional self-observation
   extension that starts Off and records nothing until a mode is chosen in Studio's Cognitive Lab,
   whose studies and calibrations run extra model calls as ordinary tasks; agent-written strategies
