@@ -120,7 +120,9 @@ function LabBody({ agentRef, projectId, lab, refreshLab }: { agentRef: string; p
       void reviews.refresh();
     }
   };
-  const current = selected || studies.at(-1)?.run || '';
+  // A run still going (after a reload, say) comes before the newest completed study.
+  const running = lab.status?.runs.find((run) => run.status === 'running')?.id ?? '';
+  const current = selected || running || studies.at(-1)?.run || '';
   const result = studies.find((point) => point.run === current);
   return (
     <div className="page-stack cognitive-lab">
@@ -215,7 +217,7 @@ function LabBody({ agentRef, projectId, lab, refreshLab }: { agentRef: string; p
       </Panel>
       {result ? <StudyResults value={result.summary} /> : null}
       <Comparison projectId={projectId} />
-      {current ? <Evidence key={current} agentRef={agentRef} run={current} updated={() => void history.refresh()} /> : null}
+      {current ? <Evidence key={current} agentRef={agentRef} run={current} updated={refreshAll} /> : null}
     </div>
   );
 }
@@ -246,7 +248,7 @@ function OperatorActions({ agentRef, lab, onChanged, onStarted }: { agentRef: st
     act(async () => {
       const admission = await startStudy(agentRef, study);
       onStarted(admission.task_id);
-      return `${label} started as task ${short(admission.task_id)}.`;
+      return `${label} started as task ${short(admission.task_id)}. Its evidence below updates while it runs.`;
     });
   return (
     <Panel

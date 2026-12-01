@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Badge, Button, Panel, TableFrame } from '@ui';
 import { cognitionAdmissionSchema, cognitionEventsSchema } from '@contracts/ardentstudio.generated';
 import { useMagnusResource } from '../../magnus/api/use-resource';
@@ -79,12 +79,16 @@ const evidenceViews = {
   memory_projection: 'Memory projections',
 };
 
+export const LIVE_POLL_MS = 10_000;
+const answered = (events: readonly { kind: string }[]) => events.filter((e) => e.kind === 'lucent_response').length;
+
 /** The `lucent_*` events of one run (a study, calibration or packet challenge), paged in full. */
 export function Evidence({ agentRef, run, updated }: { agentRef: string; run: string; updated: () => void }) {
   const path = agentPath(agentRef, '/cognition');
   const [view, setView] = useState('all');
   const [failure, setFailure] = useState('');
   const [pending, setPending] = useState(false);
+  const [live, setLive] = useState(true);
   const report = useMagnusResource(
     async (signal) => {
       const base = path + '/runs/' + encodeURIComponent(run);
@@ -103,7 +107,24 @@ export function Evidence({ agentRef, run, updated }: { agentRef: string; run: st
       return { ...first, events };
     },
     [path, run],
+    // While the run is queued or running, follow it; stop once it settles.
+    { pollMs: live ? LIVE_POLL_MS : undefined },
   );
+  const state = report.data?.state;
+  const watched = useRef(false);
+  useEffect(() => {
+    if (!state) return;
+    const going = state === 'queued' || state === 'running';
+    setLive(going);
+    if (going) watched.current = true;
+    else if (watched.current) {
+      // The run finished while this view followed it: refresh the results, beliefs and timeline too.
+      watched.current = false;
+      updated();
+    }
+    // `updated` is read at the transition only.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state]);
   async function cancel() {
     setPending(true);
     setFailure('');
@@ -146,6 +167,12 @@ export function Evidence({ agentRef, run, updated }: { agentRef: string; run: st
                 </Button>
               )}
             </div>
+            {['queued', 'running'].includes(data.state) && (
+              <p role="status" className="text-sm">
+                {data.state === 'queued' ? 'Waiting to start.' : `Running: ${answered(data.events)} model calls answered so far.`} This view updates every{' '}
+                {LIVE_POLL_MS / 1000} seconds.
+              </p>
+            )}
             {(data.error || failure) && <p role="alert">{data.error || failure}</p>}
             <label className="block my-3">
               Show evidence{' '}

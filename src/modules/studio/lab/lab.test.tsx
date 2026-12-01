@@ -356,6 +356,44 @@ describe('the Cognitive Lab area', () => {
     expect(button('Check Lucent’s score')).toBeDefined();
   });
 
+  it('follows a running study after a reload and refreshes the Lab when it finishes', async () => {
+    const LIVE = '00000000-0000-4000-8000-00000000000b';
+    let state = 'running';
+    studioRoute = (request) => {
+      const path = request.path.split('?')[0]!;
+      if (path === `${LAB}/lab`)
+        return {
+          supported: true,
+          version: 2,
+          operator: { available: true, code: null, reason: null },
+          status: status({ runs: [{ id: LIVE, status: state }, { id: RUN, status: 'completed' }] }),
+        };
+      if (path === `${LAB}/runs/${LIVE}`)
+        return {
+          task_id: LIVE,
+          state,
+          error: null,
+          events: ['lucent_request', 'lucent_response', 'lucent_request', 'lucent_response'].map((kind, sequence) => ({
+            sequence,
+            kind,
+            created_ms: Date.parse(AT),
+            detail: {},
+          })),
+          next: null,
+        };
+      return labStudio(request);
+    };
+    const root = await open(`/studio/lab/${REF}`);
+    expect(sent('GET', `${LAB}/runs/${LIVE}`).length).toBeGreaterThan(0);
+    expect(text(root)).toContain('Running: 2 model calls answered so far.');
+    const before = server.requests.filter((request) => request.path.startsWith(`/agents/${REF}/development`)).length;
+    state = 'completed';
+    await click(button('Refresh evidence', root)!);
+    for (let index = 0; index < 5; index += 1) await settle();
+    expect(text(root)).not.toContain('model calls answered so far');
+    expect(server.requests.filter((request) => request.path.startsWith(`/agents/${REF}/development`)).length).toBeGreaterThan(before);
+  });
+
   it('falls back to development records when Magnus does not relay Lucent', async () => {
     operator = false;
     const root = await open(`/studio/lab/${REF}`);

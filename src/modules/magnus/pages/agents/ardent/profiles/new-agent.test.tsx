@@ -49,6 +49,7 @@ async function load(role: string, answers: Answers = {}) {
     if (path === '/console/session') return { success: true, data: { userId: 'alice', role, capabilities: { hermes: false, terminal: false, agentVersion: '1.2.0', magnusVersion: '1.2.0', securityConsoleUrl: null } } };
     if (method === 'GET' && path === '/ardent/installations') return { success: true, data: INSTALLATIONS };
     if (method === 'GET' && path === '/ardent/profiles') return { success: true, data: deploymentStarted ? [{ ...INSTALLATIONS[0]!.profiles[0]!, id: 'scout', name: 'scout', nodeId: 'node-1', nodeName: 'alpha', hostname: 'alpha.example.com', installationVersion: '2.2.0', reachable: true }] : [] };
+    if (method === 'GET' && path === '/ardent/installations/node-1/profiles/lead/providers') return { success: true, data: { selected: 'llamacpp', llamacpp: { base_url: 'http://192.0.2.20:8080/v1', model: 'local-model' } } };
     if (method === 'GET' && path === '/ardent/installations/node-1/profiles/lead/skills') return { success: true, data: { skills: [{ name: 'research', description: 'Finds sources', hash: 'h', enabled: true }] } };
     if (method === 'POST' && path === '/ardent/agents') return answers.deploy?.(request) ?? new Response(JSON.stringify({ success: true, data: { operationId: 'op-1' } }), { status: 202, headers: { 'content-type': 'application/json' } });
     if (method === 'GET' && path === '/ardent/installations/node-1' && answers.installation) return { success: true, data: answers.installation };
@@ -160,6 +161,19 @@ describe('the New Agent wizard', () => {
     expect(document.body.textContent).toContain("Lucent 0.1.0 is installed. It starts Off; choose a mode in Studio's Cognitive Lab.");
     // The key went out once and is not kept on the page.
     expect(document.body.innerHTML).not.toContain(KEY);
+  });
+
+  it('offers the llama.cpp model another profile on the node uses, and fills it in with one click', async () => {
+    await load('ADMIN');
+    await type(input('Profile ID'), 'scout');
+    await click(button('Next'));
+    await click(button('Next'));
+    await settle(5);
+    expect(document.body.textContent).toContain('lead on this node uses local-model at http://192.0.2.20:8080/v1.');
+    await click(button('Use the same model'));
+    expect((input('Base URL') as HTMLInputElement).value).toBe('http://192.0.2.20:8080/v1');
+    expect((input('Model') as HTMLInputElement).value).toBe('local-model');
+    expect(button('Use the same model')).toBeUndefined();
   });
 
   it('asks for the Emberpath client key only for an alias, as a required password field the browser does not fill', async () => {
