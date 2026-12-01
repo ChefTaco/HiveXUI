@@ -142,6 +142,8 @@ describe('the New Agent wizard', () => {
     expect(hint).toContain('optional self-observation extension');
     expect(hint).toContain("It starts Off and records nothing until you choose a mode in Studio's Cognitive Lab");
     expect(hint).toContain('extra model calls as ordinary tasks');
+    expect(hint).toContain('agent-written strategies wait for operator review until a screen model is set');
+    expect(hint).toContain('plugins_config.lucent.screen');
     expect(hint).toContain('providers.llamacpp.thinking: false');
     await click(lucent);
     await click(document.querySelector<HTMLInputElement>('.agent-wizard-skills input'));

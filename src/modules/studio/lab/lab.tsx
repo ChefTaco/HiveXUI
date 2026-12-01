@@ -592,15 +592,30 @@ function ReviewQueue({ agentRef, reviews, onChanged }: { agentRef: string; revie
           const shown = orderedReviews(list).filter((review) => all || review.status === 'pending');
           if (!shown.length) return <p>{all ? 'No strategy has needed review.' : 'Nothing waits for review.'}</p>;
           return (
-            <ul className="lab-reviews">
-              {shown.map((review) => (
-                <ReviewItem key={review.id} agentRef={agentRef} review={review} onChanged={onChanged} reload={() => void reviews.refresh()} />
-              ))}
-            </ul>
+            <>
+              {shown.some((review) => review.screenRecord?.verdict === 'unavailable') ? <ScreenModelNote /> : null}
+              <ul className="lab-reviews">
+                {shown.map((review) => (
+                  <ReviewItem key={review.id} agentRef={agentRef} review={review} onChanged={onChanged} reload={() => void reviews.refresh()} />
+                ))}
+              </ul>
+            </>
           );
         }}
       </Loaded>
     </Panel>
+  );
+}
+
+/** Lucent answers verdict `unavailable` only when the profile names no screen model; once for the queue, how to name one. */
+function ScreenModelNote() {
+  return (
+    <p className="text-sm text-text-muted" data-screen-model-note="">
+      Lucent screens agent-written strategies with a separate model, and this agent has none. Set one under{' '}
+      <code>plugins_config.lucent.screen</code> (<code>base_url</code>, <code>model</code>, optional <code>api_key_env</code>) in the profile YAML
+      (Magnus › Ardent › profile › Configuration, then restart the profile), preferably a different model from the agent’s; until then each strategy waits
+      here for an operator.
+    </p>
   );
 }
 

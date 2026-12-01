@@ -255,6 +255,24 @@ describe('the Cognitive Lab area', () => {
     expect(text(timeline)).toContain('Screen verdict');
   });
 
+  it('says once how to configure a screen model when the screen was unavailable', async () => {
+    expect(text(await open(`/studio/lab/${REF}`))).not.toContain('plugins_config.lucent.screen');
+    await view?.unmount();
+    view = undefined;
+    const unscreened = { ...screen, verdict: 'unavailable', model: null, reasons: ['No independent screen model is configured'], checks: [] };
+    studioRoute = (request) =>
+      request.path.split('?')[0] === `${LAB}/reviews`
+        ? { reviews: [review({ screenRecord: unscreened }), review({ id: 'review-2', strategy: 'strategy-2', screen: 'screen-2', screenRecord: { ...unscreened, id: 'screen-2', strategy: 'strategy-2' } })] }
+        : labStudio(request);
+    const root = await open(`/studio/lab/${REF}`);
+    expect(root.querySelectorAll('.lab-review')).toHaveLength(2);
+    const notes = root.querySelectorAll('[data-screen-model-note]');
+    expect(notes).toHaveLength(1);
+    expect(text(notes[0])).toContain('Lucent screens agent-written strategies with a separate model');
+    expect(text(notes[0])).toContain('plugins_config.lucent.screen (base_url, model, optional api_key_env)');
+    expect(text(notes[0])).toContain('until then each strategy waits here for an operator');
+  });
+
   it('approves a review with a note after confirming, and reloads the queue on a 409', async () => {
     const root = await open(`/studio/lab/${REF}`);
     await type(root.querySelector('.lab-review textarea'), 'Experiment only');

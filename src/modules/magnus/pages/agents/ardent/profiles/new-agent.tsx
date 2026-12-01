@@ -181,8 +181,8 @@ function ModelStep({ draft, update, errors, installation, emberpathKey, setEmber
           Enable Lucent{lucent ? ` ${lucent.version}` : ' (requires a reviewed package on this node)'}
         </label>
         <p id={lucentHint} className="field-hint m-0">
-          {LUCENT_HINT} With a reasoning model on llama.cpp, set <code>providers.llamacpp.thinking: false</code> in the profile YAML (Configuration tab,
-          Ardent 3.8.2 or later) to make those calls much faster.
+          {LUCENT_HINT} In the profile YAML (Configuration tab), <code>plugins_config.lucent.screen</code> sets that screen model; with a reasoning model
+          on llama.cpp, <code>providers.llamacpp.thinking: false</code> (Ardent 3.8.2 or later) makes Lucent's calls much faster.
         </p>
       </fieldset>
       <fieldset className="m-0 grid gap-2 border-0 p-0">
@@ -221,7 +221,7 @@ function ModelStep({ draft, update, errors, installation, emberpathKey, setEmber
 
 /** Lucent's state store starts in mode off: nothing is recorded until an operator picks a mode. */
 const LUCENT_STARTS_OFF = "It starts Off; choose a mode in Studio's Cognitive Lab.";
-const LUCENT_HINT = "An optional self-observation extension. It starts Off and records nothing until you choose a mode in Studio's Cognitive Lab, where studies and calibrations run extra model calls as ordinary tasks.";
+const LUCENT_HINT = "An optional self-observation extension. It starts Off and records nothing until you choose a mode in Studio's Cognitive Lab, where studies and calibrations run extra model calls as ordinary tasks and agent-written strategies wait for operator review until a screen model is set.";
 
 const Fact = ({ label, children }: { label: string; children: ReactNode }) => (
   <div className="agent-wizard-fact"><dt className="text-xs text-text-muted">{label}</dt><dd className="m-0 break-words text-sm">{children}</dd></div>
