@@ -136,17 +136,26 @@ describe('the New Agent wizard', () => {
     await settle(5);
     const hivemem = [...document.querySelectorAll<HTMLInputElement>('.toggle input')].find((item) => item.closest('label')?.textContent?.includes('HiveMem'));
     expect(hivemem?.checked && hivemem.disabled).toBe(true);
-    await click([...document.querySelectorAll<HTMLInputElement>('.check-field input')].find(box => box.closest('label')?.textContent?.includes('Enable Lucent')));
+    const lucent = [...document.querySelectorAll<HTMLInputElement>('.check-field input')].find(box => box.closest('label')?.textContent?.includes('Enable Lucent'));
+    // The checkbox is described: off until a mode is chosen, studies cost model calls, and the llama.cpp thinking switch.
+    const hint = document.getElementById(lucent?.getAttribute('aria-describedby') ?? '')?.textContent ?? '';
+    expect(hint).toContain('optional self-observation extension');
+    expect(hint).toContain("It starts Off and records nothing until you choose a mode in Studio's Cognitive Lab");
+    expect(hint).toContain('extra model calls as ordinary tasks');
+    expect(hint).toContain('providers.llamacpp.thinking: false');
+    await click(lucent);
     await click(document.querySelector<HTMLInputElement>('.agent-wizard-skills input'));
     await type(input('Emberpath alias'), 'general');
     await type(input('Emberpath client key'), KEY);
     await click(button('Next'));
     expect(document.body.textContent).toContain('Emberpath alias general');
     expect(document.body.textContent).toContain('research');
+    expect(document.body.textContent).toContain("Lucent 0.1.0. It starts Off; choose a mode in Studio's Cognitive Lab.");
     await click(button('Deploy'));
     await settle(10);
     expect(stub.of('/ardent/agents')[0]?.body).toMatchObject({ nodeId: 'node-1', profile: 'scout', apiPort: 9911, model: { emberpath_alias: 'general' }, skills: ['research'], lucent: LUCENT, hivemem: true, artifacts_max_bytes: 67108864,
       emberpath_client_key: KEY });
+    expect(document.body.textContent).toContain("Lucent 0.1.0 is installed. It starts Off; choose a mode in Studio's Cognitive Lab.");
     // The key went out once and is not kept on the page.
     expect(document.body.innerHTML).not.toContain(KEY);
   });

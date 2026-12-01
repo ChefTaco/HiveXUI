@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { button, click, mount, settle, stubApi, stubBrowser, type, type Mounted } from '../../../../test-dom';
+import { button, click, dialog, mount, settle, stubApi, stubBrowser, type, type Mounted } from '../../../../test-dom';
 import type { ArdentProfileClient } from '../api';
-import { IdentityFile, MemoryPanel, SettingsForm, SkillList, TaskTest } from './editors';
+import { ConfigEditor, IdentityFile, MemoryPanel, PeerEditor, SettingsForm, SkillList, TaskTest } from './editors';
 
 const REF = { nodeId: 'node-1', profileId: 'writer' };
 let view: Mounted | undefined;
@@ -11,6 +11,7 @@ afterEach(async () => {
   await view?.unmount();
   view = undefined;
   vi.unstubAllGlobals();
+  document.body.innerHTML = '';
 });
 
 /** A client that answers every action with `answer` and records what it was asked. */
@@ -93,6 +94,89 @@ describe('the reusable profile editors', () => {
     await click(button('Validate and save'));
     expect(calls.map((call) => call.action)).toEqual(['config-validate', 'config-save']);
     expect(onSaved).toHaveBeenCalledWith(expect.objectContaining({ revision: 'rev-2' }));
+  });
+
+  it('offer a confirmed Restart where a saved configuration waits for one, through the same Magnus action as Installations', async () => {
+    const ACTION = '/ardent/installations/node-1/profiles/writer/action';
+    const api = stubApi(({ method, path, body }) => {
+      if (method !== 'POST' || path !== ACTION) return undefined;
+      return body?.action === 'config-save' ? { success: true, data: { revision: 'rev-2' } } : { success: true, data: { service: 'ardent-writer', running: true } };
+    });
+    vi.stubGlobal('fetch', api.request);
+    const onRestarted = vi.fn();
+    view = await mount(<ConfigEditor {...REF} entry={{ text: 'a: 1\n', revision: 'rev-1' }} running onRestarted={onRestarted} />);
+    expect(button('Restart profile')).toBeUndefined();
+    await type(view.container.querySelector('textarea'), 'a: 2\n');
+    await click(button('Save revision'));
+    await settle();
+    expect(view.container.textContent).toContain('Saved on the node. Restart this profile to activate the new configuration.');
+    await click(button('Restart profile'));
+    // Nothing restarts before the operator confirms, in the Installations page's words.
+    expect(dialog()?.textContent).toContain('Restart this profile?');
+    expect(dialog()?.textContent).toContain('Restart writer on this node? Work it is doing now is interrupted.');
+    expect(api.mutations().map((item) => item.body?.action)).toEqual(['config-save']);
+    await click(button('Restart', dialog()!));
+    await settle();
+    expect(api.mutations().at(-1)).toEqual({ method: 'POST', path: ACTION, body: { action: 'service-restart', body: {} } });
+    expect(onRestarted).toHaveBeenCalledWith({ service: 'ardent-writer', running: true });
+    expect(view.container.querySelector('[role="status"]')?.textContent).toBe('Profile restarted. writer running on this node.');
+    expect(button('Restart profile')).toBeUndefined();
+  });
+
+  it('keep the Restart offer and say why when the restart fails', async () => {
+    const { client, calls } = fakeClient((action) => {
+      if (action === 'service-restart') throw new Error('The node is busy');
+      return { revision: 'rev-2' };
+    });
+    view = await mount(<ConfigEditor {...REF} client={client} entry={{ text: 'a: 1\n', revision: 'rev-1' }} />);
+    await type(view.container.querySelector('textarea'), 'a: 2\n');
+    await click(button('Save revision'));
+    await click(button('Restart profile'));
+    await click(button('Restart', dialog()!));
+    await settle();
+    expect(calls.map((call) => call.action)).toEqual(['config-save', 'service-restart']);
+    expect(view.container.querySelector('[role="alert"]')?.textContent).toBe('The node is busy');
+    expect(button('Restart profile')?.disabled).toBe(false);
+  });
+
+  it('offer no restart for a stopped profile, which takes the change when it starts', async () => {
+    const { client } = fakeClient((action) => (action === 'config-validate' ? { valid: true, peers: 1 } : { revision: 'rev-2' }));
+    view = await mount(<ConfigEditor {...REF} client={client} entry={{ text: 'a: 1\n', revision: 'rev-1' }} running={false} />);
+    await type(view.container.querySelector('textarea'), 'a: 2\n');
+    await click(button('Save revision'));
+    expect(view.container.textContent).toContain('The new configuration activates when this profile starts.');
+    expect(button('Restart profile')).toBeUndefined();
+    await view.unmount();
+    view = await mount(<SettingsForm {...REF} client={client} entry={{ text: 'execution:\n  backend: llamacpp\n', revision: 'rev-1' }} section="providers" running={false} />);
+    await click(button('Validate and save'));
+    expect(view.container.textContent).toContain('Settings activate when this profile starts.');
+    expect(button('Restart profile')).toBeUndefined();
+  });
+
+  it('offer Restart after settings, peers or a skill switch change a running profile', async () => {
+    const { client, calls } = fakeClient((action) => (action === 'peer-validate' ? { valid: true, peers: 1 } : action === 'config-validate' ? { valid: true } : action === 'service-restart' ? { service: 'ardent-writer', running: true } : { revision: 'rev-2' }));
+    view = await mount(<SettingsForm {...REF} client={client} entry={{ text: 'execution:\n  backend: llamacpp\n', revision: 'rev-1' }} section="channels" running />);
+    await click(button('Validate and save'));
+    expect(view.container.textContent).toContain('Saved. Restart this profile to activate the new settings.');
+    await click(button('Restart profile'));
+    await click(button('Restart', dialog()!));
+    await settle();
+    expect(calls.map((call) => call.action)).toEqual(['config-validate', 'config-save', 'service-restart']);
+    await view.unmount();
+    view = await mount(<PeerEditor {...REF} client={client} entry={{ text: 'peers: []\n', revision: 'rev-1' }} running />);
+    await type(view.container.querySelector('textarea'), 'peers: [a]\n');
+    await click(button('Validate and save'));
+    expect(view.container.textContent).toContain('Restart this profile to activate them.');
+    expect(button('Restart profile')).toBeDefined();
+    await view.unmount();
+    view = await mount(<SkillList {...REF} client={client} profileRunning initial={[{ name: 'research', description: 'Finds sources', hash: 'abc', enabled: true, running: true }]} initialRevision="rev-1" />);
+    await click(button('Disable'));
+    expect(view.container.textContent).toContain('research disabled. Restart the profile to activate.');
+    expect(button('Restart profile')).toBeDefined();
+    // Switched back to what the running profile loaded: nothing waits for a restart.
+    await click(button('Enable'));
+    expect(view.container.querySelector('[role="status"]')?.textContent).toBe('research enabled.');
+    expect(button('Restart profile')).toBeUndefined();
   });
 
   it('let the host label private memory', async () => {

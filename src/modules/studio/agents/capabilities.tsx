@@ -21,7 +21,7 @@ import { Loaded, ScopeBadge, when } from './shared';
 const fleetHref = (context: AgentContext) => '/fleet' + profileHref(context.nodeId, context.profileId);
 
 function SkillsPanel({ context }: { context: AgentContext }) {
-  const { nodeId, profileId, agentRef } = context;
+  const { nodeId, profileId, agentRef, agent, refreshAgent } = context;
   const skills = useMagnusResource(async (signal) => {
     const [list, config] = await Promise.all([readResource(nodeId, profileId, 'skills', skillsSchema, signal), readResource(nodeId, profileId, 'config', revisionedTextSchema, signal)]);
     // The list is the running profile; the switches and the catalog follow the saved configuration.
@@ -36,6 +36,7 @@ function SkillsPanel({ context }: { context: AgentContext }) {
         {(data) => (
           <>
             <SkillList key={skillListKey(data.skills, data.revision)} nodeId={nodeId} profileId={profileId} initial={data.skills} initialRevision={data.revision}
+              profileRunning={agent?.running} onRestarted={refreshAgent}
               description="Enable or disable each skill" onChange={(_skills, next) => setRevision(next)} />
             <SkillCatalog
               className="agent-note mt-4 rounded-control border border-border bg-surface-sunken p-3"
@@ -77,7 +78,7 @@ function EmberpathAliases() {
 }
 
 function ModelPanel({ context }: { context: AgentContext }) {
-  const { nodeId, profileId, agentRef, agent } = context;
+  const { nodeId, profileId, agentRef, agent, refreshAgent } = context;
   const config = useMagnusResource((signal) => readResource(nodeId, profileId, 'config', revisionedTextSchema, signal), [agentRef]);
   return (
     <section className="agent-section min-w-0" aria-labelledby="agent-model">
@@ -88,7 +89,7 @@ function ModelPanel({ context }: { context: AgentContext }) {
         <ScopeBadge scope="global" />
       </div>
       <Loaded resource={config} title="The configuration could not be read from the node">
-        {(entry) => <SettingsForm key={entry.revision} nodeId={nodeId} profileId={profileId} entry={entry} section="providers" running={agent?.running ?? false} rawEditorHint="in Fleet details" />}
+        {(entry) => <SettingsForm key={entry.revision} nodeId={nodeId} profileId={profileId} entry={entry} section="providers" running={agent?.running ?? false} onRestarted={refreshAgent} rawEditorHint="in Fleet details" />}
       </Loaded>
       <EmberpathAliases />
     </section>

@@ -7,10 +7,11 @@ import { FxPanel, HaloDot, PageItem } from '../../../../effects';
 import Link from '../../../../navigation';
 import { ActionConfirm } from '../../../../ui/action-confirm';
 import { Fact } from '../../shared/fx';
-import { ardentAction, listInstallations } from '../api';
+import { ardentAction, listInstallations, magnusProfileClient } from '../api';
 import { CommandOwners } from '../command-owners';
 import { profileHref } from '../logic';
-import { packageInstalledSchema, serviceStateSchema, type ArdentInstallation } from '../schemas';
+import { packageInstalledSchema, type ArdentInstallation } from '../schemas';
+import { runServiceAction, serviceConfirm, serviceFeedback, type ServiceAction } from '../service-action';
 
 function PackageControls({ item, refresh }: { item: ArdentInstallation; refresh: () => Promise<void> }) {
   const [busy, setBusy] = useState(false);
@@ -56,15 +57,13 @@ function ServiceControls({ nodeId, profileId, running, refresh }: { nodeId: stri
   const [error, setError] = useState('');
   const [feedback, setFeedback] = useState('');
   const [confirming, setConfirming] = useState<'service-stop' | 'service-restart' | null>(null);
-  async function act(action: 'service-start' | 'service-stop' | 'service-restart') {
+  async function act(action: ServiceAction) {
     setConfirming(null);
     setBusy(action);
     setError('');
     setFeedback('');
     try {
-      const result = await ardentAction(nodeId, profileId, action, serviceStateSchema);
-      if (!result.service) throw new Error('The node did not acknowledge the Ardent service state');
-      setFeedback(`${profileId} ${result.running ? 'running' : 'stopped'} on this node.`);
+      setFeedback(serviceFeedback(profileId, await runServiceAction(magnusProfileClient(nodeId, profileId), action)));
       await refresh();
     } catch (caught) {
       setError(errorMessage(caught, 'The service action failed'));
@@ -80,7 +79,7 @@ function ServiceControls({ nodeId, profileId, running, refresh }: { nodeId: stri
       {busy ? <span className="flex items-center gap-2 text-xs text-text-muted"><HaloDot tone="accent" />Waiting for node receipt…</span> : null}
       {feedback ? <span role="status" className="text-xs text-success">{feedback}</span> : null}
       {error ? <span role="alert" className="text-xs text-danger">{error}</span> : null}
-      <ActionConfirm open={!!confirming} title={confirming === 'service-stop' ? 'Stop this profile?' : 'Restart this profile?'} message={`${confirming === 'service-stop' ? 'Stop' : 'Restart'} ${profileId} on this node? Work it is doing now is interrupted.`} confirmLabel={confirming === 'service-stop' ? 'Stop' : 'Restart'} onConfirm={() => { if (confirming) void act(confirming); }} onCancel={() => setConfirming(null)} />
+      {confirming ? <ActionConfirm open {...serviceConfirm(confirming, profileId)} onConfirm={() => void act(confirming)} onCancel={() => setConfirming(null)} /> : null}
     </div>
   );
 }
