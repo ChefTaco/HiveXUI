@@ -71,7 +71,8 @@ function Results({ experiment }: { experiment: Experiment }) {
         <p>Provider retries · {shown(pair[arm].provider_retries ?? null)}</p>
         {pair[arm].checks.map((check,i) => <div key={i}>{check.label} · {check.passed === null ? 'Unscored' : check.passed ? 'Pass' : 'Defect'}{check.passed===false && check.severity ? ' · '+check.severity : ''}</div>)}
         {turns.filter(t => t.pair === pair.pair && t.arm === arm).map(t => <details key={t.seq}><summary>{t.role} · {t.result?.state ?? 'Pending'}</summary>
-          <code>{t.ardent_id}</code><pre className="whitespace-pre-wrap break-words">{t.result?.answer ?? t.result?.issue}</pre></details>)}
+          <code>{t.ardent_id}</code>{t.result?.issue && <p>{t.result.issue}</p>}
+          {t.result?.answer && <pre className="whitespace-pre-wrap break-words">{t.result.answer}</pre>}</details>)}
       </div>)}
     </details>)}
     <Button size="sm" onClick={() => saveBlob(new Blob([JSON.stringify(experiment,null,2)], { type: 'application/json' }), 'experiment-' + experiment.id + '.json')}>Export report</Button>
