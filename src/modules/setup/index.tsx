@@ -69,6 +69,9 @@ export function SetupPage({ registry, context, refresh }: { registry: RegistrySt
 
   return (
     <div className="grid gap-5">
+      {['run', 'improve'].includes(new URLSearchParams(globalThis.location?.search).get('intent') ?? '') ? (
+        <a href={`/?page=hive&intent=${new URLSearchParams(globalThis.location?.search).get('intent') === 'improve' ? 'improve' : 'run'}`}>Return to agent workflows</a>
+      ) : null}
       <PageHeader
         eyebrow="Hive"
         title="Setup"

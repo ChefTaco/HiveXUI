@@ -11,7 +11,7 @@ import { useMagnusResource } from '../../magnus/api/use-resource';
 import { idempotencyKey, StudioApiError } from '../api/client';
 import { createConversation, listAgents, putLayout, stopConversation, updateProject, type Conversation, type Message, type Snapshot, type Task } from '../api/endpoints';
 import { setStudioQuery, StudioLink, useStudioSearch } from '../link';
-import { agentHref, projectHref } from '../routes';
+import { agentHref, projectHref, reviewReturnHref } from '../routes';
 import { useProject, type ProjectState } from '../state/project-store';
 import { ProjectFrame } from '../projects/project-page';
 import type { Role } from './addressing';
@@ -689,6 +689,7 @@ function Room({ projectId, snapshot, stream }: { projectId: string; snapshot: Sn
       </Drawer>
       <LineageDrawer
         taskId={lineageParam}
+        reviewHref={reviewReturnHref(projectId, search)}
         tasks={tasksById}
         store={store}
         archived={archived}

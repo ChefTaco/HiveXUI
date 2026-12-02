@@ -7,7 +7,7 @@ import { Badge, Button } from '@ui';
 import { saveBlob } from '../../magnus/pages/agents/ardent/api';
 import { errorMessage } from '../../magnus/api/errors';
 import { formatBytes } from '../projects/logic';
-import { projectHref } from '../routes';
+import { reviewHistoryHref } from '../routes';
 import { StudioLink } from '../link';
 import { DigestMismatchError, downloadOriginal, MAX_RESUMES, type ArtifactImport, type Deliverable, type DownloadProgress, type Revision } from './api';
 import { shortMime } from './logic';
@@ -223,7 +223,7 @@ export function ProvenancePanel({ projectId, deliverable, revision }: { projectI
         {`Revisions: ${chain.map((item) => `r${item.revision}${item.id === revision.id ? ' (this)' : ''}`).join(' → ')}`}
       </p>
       {revision.source_task_id ? (
-        <StudioLink className="mt-1 inline-block text-xs" href={projectHref(projectId, `/room?lineage=${encodeURIComponent(revision.source_task_id)}`)}>
+        <StudioLink className="mt-1 inline-block text-xs" href={reviewHistoryHref(projectId, revision.source_task_id, deliverable.id, revision.id, undefined, facts)}>
           Open the execution history
         </StudioLink>
       ) : null}

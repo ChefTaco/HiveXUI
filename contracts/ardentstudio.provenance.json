@@ -3,17 +3,17 @@
   "product": "ardentstudio-browser",
   "version": 1,
   "repository": "https://github.com/ChefTaco/ArdentStudio",
-  "revision": "85683f9e607c88bc47af5b4b7c881ea3bedfde50",
+  "revision": "219bb3c5693c46c5b7a4eaf6cc01b7f2b33f0fa9",
   "files": [
     {
       "path": "browser.ts",
       "source": "src/shared/browser.ts",
-      "sha256": "f32252cabd09d629831a8e9be03b894a7687afcfe536bfd3d2e058bae46e1d8d"
+      "sha256": "9bab037087faf2c4f234f620fd902c2b396632f3899850f8234d76091d6c90c2"
     },
     {
       "path": "openapi-browser.json",
       "source": "docs/openapi-browser.json",
-      "sha256": "5326f246c79e499a29812aafcd43da5b71ca64361fd8d1a3905a6ff986f4e82b"
+      "sha256": "c9496124ba309ff8177f191980b8cadb7c2fb9aeec5e65392bd1be3b378b1bf5"
     }
   ]
 }

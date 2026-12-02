@@ -94,6 +94,25 @@ export const projectHref = (projectId: string, rest = ''): string => `${STUDIO_P
 export const agentHref = (agentRef: string, projectId?: string): string =>
   projectId ? projectHref(projectId, `/agents/${encodeURIComponent(agentRef)}`) : `${STUDIO_PREFIX}/agents/${encodeURIComponent(agentRef)}`;
 
+/** Carry the selected deliverable and passage through a task investigation. */
+export function reviewHistoryHref(projectId: string, task: string, deliverable: string, revision: string, comment?: string, source?: {producerTask: string | null; executionStep: string | null}): string {
+  const query = new URLSearchParams({ lineage: task, d: deliverable, rev: revision });
+  if (comment) query.set('comment', comment);
+  if (source?.producerTask) query.set('attempt',source.producerTask);
+  if (source?.executionStep) query.set('step',source.executionStep);
+  return projectHref(projectId, '/room?' + query);
+}
+
+export function reviewReturnHref(projectId: string, search: URLSearchParams): string | undefined {
+  const d = search.get('d');
+  const rev = search.get('rev');
+  if (!d || !rev) return undefined;
+  const query = new URLSearchParams({ d, rev });
+  const comment = search.get('comment');
+  if (comment) query.set('comment', comment);
+  return projectHref(projectId, '/review?' + query);
+}
+
 /** The Cognitive Lab, for one agent when given, inside a project when given. */
 export const labHref = (agentRef?: string, projectId?: string): string => {
   const rest = `/lab${agentRef ? `/${encodeURIComponent(agentRef)}` : ''}`;

@@ -2,24 +2,28 @@
 // and the agents that ran it, to each model attempt (with its Emberpath trace), each tool call and each
 // artifact, with its recovery when a restart interrupted it. Older tasks still render: without any
 // recorded ancestry the drawer says so.
-import { useId, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { GitBranch, History } from 'lucide-react';
 import { Badge, Button, Drawer, EmptyState, LoadingRows, ResourceError } from '@ui';
 import { formatBytes } from '../../projects/logic';
 import { linkTo } from '../../../../lib/routes';
 import { traceOutcome } from '../../../agents/trace-outcome';
-import type { Task } from '../../api/endpoints';
+import type { StudioFile, Task } from '../../api/endpoints';
+import { downloadOriginal } from '../../review/api';
+import { saveBlob } from '../../../magnus/pages/agents/ardent/api';
 import type { ArdentAttempt } from '../../api/execution';
-import { StudioLink } from '../../link';
+import { setStudioQuery, StudioLink, useStudioSearch } from '../../link';
 import type { ProjectStore } from '../../state/project-store';
 import { taskChip } from '../tasks';
 import { buildChain, chainKindLabel, describeRef, formatUsage, hasExecutionHistory, toolState } from './logic';
+import { Variations } from './variations';
 import { RecoveryPanel } from './recovery-panel';
 import { useAttemptTraces, useTaskLineage, type TraceState } from './use-lineage';
 
 export interface LineageDrawerProps {
   /** The task to show; null closes the drawer. */
   taskId: string | null;
+  reviewHref?: string | undefined;
   tasks: ReadonlyMap<string, Task>;
   store: ProjectStore;
   archived: boolean;
@@ -29,10 +33,11 @@ export interface LineageDrawerProps {
   onOpenTask: (taskId: string) => void;
 }
 
-export function LineageDrawer({ taskId, tasks, store, archived, eyebrow, onClose, onOpenTask }: LineageDrawerProps) {
+export function LineageDrawer({ taskId, reviewHref, tasks, store, archived, eyebrow, onClose, onOpenTask }: LineageDrawerProps) {
   const task = taskId ? tasks.get(taskId) : undefined;
   return (
     <Drawer open={taskId !== null} title={task ? `Execution history: ${task.title}` : 'Execution history'} {...(eyebrow ? { eyebrow } : {})} onClose={onClose}>
+      {reviewHref ? <StudioLink className="mb-3 inline-block text-sm" href={reviewHref}>Return to reviewed revision</StudioLink> : null}
       {task ? <LineageBody task={task} tasks={tasks} store={store} archived={archived} onOpenTask={onOpenTask} /> : <EmptyState compact title="This task is not in this project" message="It may have been removed, or the link names a task of another project." />}
     </Drawer>
   );
@@ -101,7 +106,10 @@ function LineageBody({ task, tasks, store, archived, onOpenTask }: { task: Task;
           ) : null}
           {lineage?.ardentUnavailable ? <p className="m-0 text-sm text-text-muted">{`Agent history unavailable: ${lineage.ardentUnavailable}`}</p> : null}
           {lineage?.ardent.map((attempt, index) => (
-            <AttemptSection key={`${attempt.ardentTaskId}:${index}`} attempt={attempt} index={index} count={lineage.ardent.length} traces={traces} />
+            <section key={attempt.ardentTaskId}>
+              <AttemptSection files={store.getState().snapshot?.files ?? []} attempt={attempt} index={index} count={lineage.ardent.length} traces={traces} />
+              {attempt.lineage && (task.state === 'completed' || task.state === 'partial') ? <Variations taskId={task.id} attempt={attempt} archived={archived} /> : null}
+            </section>
           ))}
           {lineage?.executionRoot ? (
             <p className="m-0 text-xs text-text-muted">
@@ -133,13 +141,30 @@ function Collapsible({ title, count, children, open = false }: { title: string; 
   );
 }
 
-function AttemptSection({ attempt: entry, index, count, traces }: { attempt: ArdentAttempt; index: number; count: number; traces: TraceState }) {
+function SourceFile({file}:{file:StudioFile}) {
+  const [busy,setBusy]=useState(false);
+  const [message,setMessage]=useState('');
+  async function open(){
+    setBusy(true);setMessage('');
+    try { saveBlob(await downloadOriginal(file.sha256,{mime:file.mime,size:file.size}),file.name); }
+    catch {setMessage('This source could not be downloaded with the current project access.');}
+    finally {setBusy(false);}
+  }
+  return <><Button size="sm" variant="ghost" disabled={busy} onClick={()=>void open()}>Download {file.name}</Button>{message && <span role="alert">{message}</span>}</>;
+}
+
+function AttemptSection({ attempt: entry, files,index, count, traces }: { files:readonly StudioFile[]; attempt: ArdentAttempt; index: number; count: number; traces: TraceState }) {
   const headingId = useId();
-  const latest = entry.current || index === count - 1;
+  const search = useStudioSearch();
+  const artifactAttempt = search.get('attempt')===entry.ardentTaskId;
+  const requestedStep = search.get('step')?.split('/').at(-1);
+  const selectedRequest = search.get('modelRequest');
+  const latest = artifactAttempt || entry.current || index === count - 1;
   const heading = (
     <h4 id={headingId} className="m-0 flex flex-wrap items-center gap-2 text-sm font-semibold text-text-strong">
       <GitBranch className="size-4" aria-hidden="true" />
       {count > 1 ? `Agent attempt ${index + 1} of ${count}${entry.current ? ' (current)' : ''}` : 'Agent run'}
+      {artifactAttempt && <Badge tone="info">Produced this revision</Badge>}
       <span className="break-all font-mono text-xs font-normal text-text-muted">{entry.ref ? describeRef(entry.ref) : `Ardent task ${entry.ardentTaskId}`}</span>
     </h4>
   );
@@ -154,6 +179,10 @@ function AttemptSection({ attempt: entry, index, count, traces }: { attempt: Ard
   return (
     <section className="grid gap-2" aria-labelledby={headingId}>
       {heading}
+      {attempt.project_search && <details><summary>Project memory returned {attempt.project_search.returned_ids.length} records</summary>
+        <p>HiveMem returned these authorized records for this query, with a limit of {attempt.project_search.limit}.</p>
+        <ul>{attempt.project_search.returned_ids.map(id=><li key={id}><code>{id}</code></li>)}</ul>
+        <StudioLink href={linkTo('hivemem','memories')}>Open HiveMem records</StudioLink></details>}
       <Collapsible title="Model attempts" count={attempt.model_attempts.length} open={latest}>
         {attempt.model_attempts.length ? (
           <ul className="m-0 grid gap-2 p-0" aria-label="Model attempts">
@@ -164,8 +193,14 @@ function AttemptSection({ attempt: entry, index, count, traces }: { attempt: Ard
                 <li key={`${item.step}:${item.attempt}:${item.started_ms}`} className="list-none text-xs">
                   <span className="font-medium">{`Step ${item.step}, attempt ${item.attempt}`}</span>
                   {item.backend ? ` · ${item.backend}` : ''}
+                  {item.requested_model ? ` · requested ${item.requested_model}` : ''}
+                  {item.reported_model ? ` · served by ${item.reported_model}` : ''}
+                  {artifactAttempt && String(item.step)===requestedStep && <Badge tone="info">Artifact step</Badge>}
+
                   {item.repair ? ' · repair' : ''}
                   {usage ? ` · ${usage}` : ''}
+                  {item.request_id && <Button size="sm" variant="ghost" onClick={()=>setStudioQuery({attempt:entry.ardentTaskId,modelRequest:item.request_id},'push')}>
+                    {selectedRequest===item.request_id?'Selected request':'Link this request'}</Button>}
                   {found.map((trace) => {
                     const outcome = traceOutcome(trace.outcome);
                     return (
@@ -177,6 +212,30 @@ function AttemptSection({ attempt: entry, index, count, traces }: { attempt: Ard
                       </span>
                     );
                   })}
+                  {item.persona_sha256 && <p className="m-0 break-all text-text-muted">Effective persona <code>{item.persona_sha256}</code></p>}
+                  {item.retries !== undefined && item.retries > 0 && <p>{item.retries} provider retries</p>}
+                  {attempt.mission_sources && <details><summary>Sources supplied by the coordinator ({attempt.mission_sources.length})</summary>
+                    <p>A missing title was absent from this mission packet. Other retrieval channels have separate records.</p>
+                    <ul>{attempt.mission_sources.map(s=>{
+                      const file=files.find(f=>f.sha256===s.content_sha256 && s.title==='Attachment: '+f.name);
+                      return <li key={s.call_id}>{s.title} <code>{s.content_sha256.slice(0,12)}</code> {file && <SourceFile file={file}/>}</li>;
+                    })}</ul>
+                  </details>}
+                  {item.request_sources ? (
+                    <details className="mt-1">
+                      <summary>Tool results in this request ({item.request_sources.total})</summary>
+                      <ul>
+                        {item.request_sources.sources.map(source => (
+                          <li key={source.index}>
+                            <code>{attempt.mission_sources?.find(s=>s.call_id===source.toolCallId)?.title ?? source.toolCallId ?? `Message ${source.index + 1}`}</code>{' · '}{source.disposition}
+                            {' · '}{source.reasons.join(', ')}
+                          </li>
+                        ))}
+                      </ul>
+                      <p>Omitted sources were dropped before inference. A retained source reached this request. Check the artifact for the cited fact. A shortened source may have lost the relevant passage.</p>
+                      {item.request_sources.total > item.request_sources.sources.length ? <p>Only the first {item.request_sources.sources.length} results are listed.</p> : null}
+                    </details>
+                  ) : <p className="m-0 text-text-muted">Source fitting evidence unavailable for this request.</p>}
                   {!found.length && item.request_id ? <span className="ml-1 font-mono text-text-muted">{`request ${item.request_id}`}</span> : null}
                 </li>
               );

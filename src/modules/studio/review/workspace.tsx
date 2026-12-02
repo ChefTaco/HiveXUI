@@ -6,7 +6,7 @@ import { Badge, Button, EmptyState, Panel, Select, LoadingRows, ResourceError } 
 import { cn } from '@lib/cn';
 import { useMagnusResource } from '../../magnus/api/use-resource';
 import { studioImportSchema } from '../api/execution';
-import type { Snapshot } from '../api/endpoints';
+import { listTasks, type Snapshot } from '../api/endpoints';
 import { setStudioQuery, StudioLink, useStudioSearch } from '../link';
 import { formatBytes } from '../projects/logic';
 import { projectHref } from '../routes';
@@ -15,6 +15,8 @@ import { when } from '../agents/shared';
 import { getRevision, listDeliverables, type ArtifactImport, type CommentAnchor, type Deliverable, type Revision } from './api';
 import { CommentsPanel } from './comments';
 import { useRevisionContent } from './content';
+import { Experiments } from './experiments';
+import { SaveEvaluation } from './save-evaluation';
 import { DecisionBar } from './decision-bar';
 import { displayRendition, DownloadOriginal, ImportStrip, ProvenancePanel, RenditionBadge } from './delivery';
 import { filterDeliverables, latestRevision, revisionName, shortMime, STATUS, type ReviewFilter } from './logic';
@@ -186,6 +188,10 @@ export default function ReviewWorkspace({ projectId, snapshot, agent }: { projec
   const detail = useMagnusResource((signal) => getRevision(revision!.id, signal), [revision?.id], { enabled: Boolean(revision) });
   const comments = detail.data?.revision.id === revision?.id ? detail.data?.comments ?? [] : [];
   const focused = search.get('comment');
+  const history = useMagnusResource(signal => listTasks(projectId, { state: 'all' }, signal), [projectId, revision?.source_task_id]);
+  const tasks = history.data ?? snapshot.tasks;
+  const sourceTask = tasks.find(item => item.id === revision?.source_task_id);
+  const selectedAnchor = comments.find(item => item.id === focused)?.anchor;
   const readOnly = snapshot.project.status === 'archived';
   const roles = (snapshot.team.current ?? snapshot.team.draft)?.body.roles ?? [];
 
@@ -210,12 +216,13 @@ export default function ReviewWorkspace({ projectId, snapshot, agent }: { projec
 
   if (!list.data)
     return <Panel>{list.loading ? <LoadingRows rows={5} /> : <ResourceError error={list.error} title="Deliverables could not be loaded" onRetry={() => void list.refresh()} />}</Panel>;
+  const experiments = <Experiments key={projectId} projectId={projectId} projectTasks={tasks} readOnly={readOnly} />;
   if (!deliverables.length && !list.data.imports.length)
-    return <EmptyState framed icon={<FileStack className="size-6" />} title="No deliverables yet" message="When an agent registers a file, it appears here once Studio has received it and checked its digest." />;
+    return <>{experiments}<EmptyState framed icon={<FileStack className="size-6" />} title="No deliverables yet" message="When an agent registers a file, it appears here once Studio has received it and checked its digest." /></>;
 
   const select = (id: string) => setStudioQuery({ d: id, rev: null, compare: null, comment: null }, 'push');
   return (
-    <div className="review">
+    <>{experiments}<div className="review">
       <DeliverableList deliverables={deliverables} imports={mergeImports(list.data.imports, progress)} selected={deliverable?.id} filter={filter} onFilter={setFilter} onSelect={select} scope={{ agent, value: scope, onChange: setScope }} />
       {deliverable && revision ? (
         <>
@@ -244,6 +251,8 @@ export default function ReviewWorkspace({ projectId, snapshot, agent }: { projec
             )}
           </section>
           <div className="review-side">
+            {sourceTask && !readOnly ? <SaveEvaluation key={revision.id} projectId={projectId} task={sourceTask} revision={revision.id}
+              passage={selectedAnchor && 'quote' in selectedAnchor ? selectedAnchor.quote : undefined} /> : null}
             <ProvenancePanel projectId={projectId} deliverable={deliverable} revision={revision} />
             <CommentsPanel
               projectId={projectId}
@@ -265,6 +274,6 @@ export default function ReviewWorkspace({ projectId, snapshot, agent }: { projec
       ) : (
         <EmptyState framed icon={<FileStack className="size-6" />} title={deliverables.length ? 'Choose a deliverable' : 'Nothing received yet'} message={deliverables.length ? 'Nothing matches the filters. Clear them, or show the whole project.' : 'Files that agents register appear here once received.'} />
       )}
-    </div>
+    </div></>
   );
 }

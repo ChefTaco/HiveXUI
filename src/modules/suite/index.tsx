@@ -12,6 +12,7 @@ import { browserIdentity } from '../../lib/runtime';
 import { useStore } from '../../lib/store';
 import { RegistryProducts } from '../../components/registry-products';
 import { UpgradesPanel } from '../../components/upgrades';
+import { StartByIntent } from './start-by-intent';
 import { ProserCard } from './proser-card';
 import { isAdministrator } from '../../lib/permissions';
 import { useInventoryAvailable } from '../software/availability';
@@ -38,7 +39,7 @@ const stateTone = (state: OverviewRow['state']): Tone => (state === 'ready' ? 's
  */
 export default function SuiteOverview({ currentUser, onNavigate }: Partial<Pick<ScreenProps, 'currentUser' | 'onNavigate'>>) {
   const software = useInventoryAvailable(!!onNavigate && isAdministrator(currentUser ?? null)) === true;
-  return browserIdentity() ? <SuiteReadiness onSoftware={software && onNavigate ? () => onNavigate('software') : undefined} /> : <LegacyReadiness />;
+  return browserIdentity() ? <SuiteReadiness admin={isAdministrator(currentUser ?? null)} onSoftware={software && onNavigate ? () => onNavigate('software') : undefined} /> : <LegacyReadiness />;
 }
 
 /** Where an administrator compares the signed pins with what the hosts run. */
@@ -51,7 +52,7 @@ function SoftwareLink({ onOpen }: { onOpen: () => void }) {
   );
 }
 
-function SuiteReadiness({ onSoftware }: { onSoftware?: (() => void) | undefined }) {
+function SuiteReadiness({ onSoftware, admin }: { admin: boolean; onSoftware?: (() => void) | undefined }) {
   const [rows, setRows] = useState<OverviewRow[]>([]),
     [busy, setBusy] = useState(false),
     [checked, setChecked] = useState(false);
@@ -88,6 +89,7 @@ function SuiteReadiness({ onSoftware }: { onSoftware?: (() => void) | undefined 
           {registry.status === 'ready' ? <> Installation <code className="font-mono text-text-strong">{registry.installationId}</code></> : null}
         </>
       }
+      onboarding={<StartByIntent admin={admin} rows={rows} />}
       notice={registryProblem ? <p role="status" className="warning-banner">{registryProblem}</p> : null}
     >
       {onSoftware ? <SoftwareLink onOpen={onSoftware} /> : null}
@@ -115,13 +117,14 @@ function LegacyReadiness() {
   );
 }
 
-function Overview({ rows, checked, busy, onRefresh, description, notice, children }: {
+function Overview({ rows, checked, busy, onRefresh, description, notice, onboarding, children }: {
   rows: readonly OverviewRow[];
   checked: boolean;
   busy: boolean;
   onRefresh: () => void;
   description: ReactNode;
   notice?: ReactNode;
+  onboarding?: ReactNode;
   children?: ReactNode;
 }) {
   const ready = rows.filter((row) => row.state === 'ready').length;
@@ -151,6 +154,7 @@ function Overview({ rows, checked, busy, onRefresh, description, notice, childre
         }
       />
       {notice}
+      {onboarding}
       <Panel className="grid-bg" aria-label="Installation status">
         <div className="hero-row">
           <Radar blips={blips} value={rows.length} unit="products" label={`Product radar: ${ready} ready of ${rows.length}`} />
