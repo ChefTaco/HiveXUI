@@ -3,6 +3,8 @@
 // Emberpath client key (the field New Agent uses); the key is dropped as soon as the requests that carry it
 // are sent, so a refused key is entered again.
 import { useEffect, useMemo, useState } from 'react';
+import { z } from 'zod';
+import { experimentResponseSchema } from '@contracts/ardentstudio.generated';
 import { Rocket } from 'lucide-react';
 import { Badge, Button, Drawer, Field, LoadingRows, ResourceError, Select, TextInput } from '@ui';
 import { errorMessage } from '../../magnus/api/errors';
@@ -10,12 +12,28 @@ import { useMagnusResource } from '../../magnus/api/use-resource';
 import { listInstallations } from '../../magnus/pages/agents/ardent/api';
 import { EmberpathKeyField } from '../../magnus/pages/agents/ardent/profiles/emberpath-key-field';
 import { nodeChoices } from '../../magnus/pages/agents/ardent/profiles/new-agent-logic';
-import { idempotencyKey } from '../api/client';
-import { buildDefinition, checkDefinitionDeploy, deployDefinition, getAgentOperation, type StudioAgentOperation } from '../api/endpoints';
+import { idempotencyKey, segment, studio } from '../api/client';
+import { buildDefinition, checkDefinitionDeploy, deployDefinition, getAgentOperation, type StudioAgentOperation, type BuiltDefinition } from '../api/endpoints';
 import {
   definitionNeeds, deployRefusal, deployRequests, preflightErrors, validateDeploy, type DeployErrors, type DeployForm, type PreflightProblem,
 } from './definition-deploy-logic';
 
+const experimentEvidence = z.object({definition:z.object({request:z.object({purpose:z.literal('compare_revisions')}),
+  baseline:z.object({template_id:z.string(),version:z.number(),definition_sha256:z.string()}), candidate:z.object({definition_sha256:z.string()})})});
+
+function DefinitionChanges({before,after}:{before:BuiltDefinition['definition'];after:BuiltDefinition['definition']}) {
+  const fields = (d:BuiltDefinition['definition']) => ({
+    Persona:d.persona, Runtime:d.runtime, Model:d.config.model, Skills:d.skills, Extensions:d.extensions,
+    'Execution limits':d.config.execution, 'Artifact limits':d.config.artifacts, 'Required bindings and secret names':d.requirements });
+  const prev=fields(before), next=fields(after);
+  const changed=(Object.keys(next) as (keyof typeof next)[]).filter(k=>JSON.stringify(prev[k])!==JSON.stringify(next[k]));
+  return <section className="grid gap-1" aria-label="Candidate changes"><h4>Changes from baseline</h4>
+    <code className="break-all">{before.sha256}</code>
+    {changed.length===0 && <p>The two definitions have identical persona, runtime, model, package and permission settings.</p>}
+    {changed.map(k=><details key={k}><summary>{k}</summary><p>Baseline</p><pre className="whitespace-pre-wrap">{JSON.stringify(prev[k],null,2)}</pre>
+      <p>Candidate</p><pre className="whitespace-pre-wrap">{JSON.stringify(next[k],null,2)}</pre></details>)}
+  </section>;
+}
 const POLL_MS = 2_000;
 const PROBLEM_LABEL: Record<string, string> = {
   MISSING_BINDING: 'Missing binding', SKILL_VERSION_UNAVAILABLE: 'Skill unavailable', EXTENSION_NOT_REVIEWED: 'Extension not reviewed',
@@ -79,7 +97,7 @@ function DeployFormView({ templateId, version, onClose }: { templateId: string; 
   const [emberpathKey, setEmberpathKey] = useState('');
   const [evidenceProject, setEvidenceProject] = useState('');
   const [evidenceId, setEvidenceId] = useState('');
-  const [review, setReview] = useState<{ digest: string; request: ReturnType<typeof deployRequests>['deploy']; key: string }>();
+  const [review, setReview] = useState<{ digest: string; before?:BuiltDefinition['definition']; after:BuiltDefinition['definition']; request: ReturnType<typeof deployRequests>['deploy']; key: string }>();
   const [errors, setErrors] = useState<DeployErrors>({});
   const [problems, setProblems] = useState<PreflightProblem[]>([]);
   const [message, setMessage] = useState<string | null>(null);
@@ -167,7 +185,19 @@ function DeployFormView({ templateId, version, onClose }: { templateId: string; 
       }
       if (canary) {
         if (!checked.review_sha256) { setMessage('Update Studio to review a canary target.'); return; }
-        setReview({ digest: checked.definition.sha256, key: idempotencyKey(), request: { ...requests.deploy, review_sha256: checked.review_sha256,
+        let before: BuiltDefinition['definition'] | undefined;
+        const after = requests.check.lucent ? {...built.data!.definition,extensions:[requests.check.lucent],sha256:checked.definition.sha256} : built.data!.definition;
+        if (evidenceId.trim()) {
+          const result=await studio.get('/projects/'+segment(evidenceProject.trim())+'/experiments/'+segment(evidenceId.trim()),experimentResponseSchema);
+          const e=experimentEvidence.safeParse(result.report);
+          if (!e.success || result.state!=='finished' || e.data.definition.candidate.definition_sha256!==checked.definition.sha256) {
+            setMessage('Choose a completed revision experiment for the definition being reviewed.'); return;
+          }
+          const ref=e.data.definition.baseline;
+          before=(await buildDefinition(ref.template_id,ref.version)).definition;
+          if(before.sha256!==ref.definition_sha256){setMessage('The baseline no longer matches the recorded experiment.');return;}
+        } else if(version>1) before=(await buildDefinition(templateId,version-1)).definition;
+        setReview({ ...(before ? {before} : {}), after, digest: checked.definition.sha256, key: idempotencyKey(), request: { ...requests.deploy, review_sha256: checked.review_sha256,
           ...(evidenceId.trim() ? { project_id: evidenceProject.trim(), experiment_id: evidenceId.trim() } : {}) } });
       } else {
         setOperation(await deployDefinition(templateId, version, requests.deploy, idempotencyKey()));
@@ -198,6 +228,8 @@ function DeployFormView({ templateId, version, onClose }: { templateId: string; 
       <dt>Omitted template settings</dt><dd>{omitted.map(o=>o.name+' — '+o.reason).join(', ') || 'None'}</dd>
       {review.request.experiment_id && <><dt>Project experiment</dt><dd>{review.request.experiment_id}</dd></>}
     </dl>
+    <p>The profile is unassigned. A project mission supplies its permitted tools and grants when a role sends it work.</p>
+    {review.before && <DefinitionChanges before={review.before} after={review.after}/>}
     <details><summary>Persona</summary><pre className="whitespace-pre-wrap">{definition.persona.soul_md}{'\n'}{definition.persona.identity_md}</pre></details>
     {message && <p role="alert">{message}</p>}
     <Button disabled={busy} onClick={()=>{ setReview(undefined); setMessage(null); }}>Change target</Button>

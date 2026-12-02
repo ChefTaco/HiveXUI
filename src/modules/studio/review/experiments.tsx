@@ -10,7 +10,7 @@ import { listTemplates, type Snapshot, type TemplateSummary } from '../api/endpo
 
 const metric = z.number().nullable();
 const range = z.object({minimum:z.number(),maximum:z.number()}).nullable();
-const armSchema = z.object({ defects: metric, elapsed_ms: metric, queue_ms: metric, provider_retries:metric.optional(), input_tokens: metric, output_tokens: metric,
+const armSchema = z.object({ defects: metric, elapsed_ms: metric, queue_ms: metric, human_review_ms:metric.optional(), provider_retries:metric.optional(), input_tokens: metric, output_tokens: metric,
   reviewer_findings:z.array(z.object({ field:z.string(),quote:z.string(),source:z.string(),issue:z.string(),assessment:z.string() })).nullish(),
   checks: z.array(z.object({label: z.string(), severity:z.string().optional(), passed: z.boolean().nullable()})), corrected: z.array(z.string()), introduced: z.array(z.string()) });
 const reportSchema = z.object({
@@ -33,10 +33,19 @@ function Results({ experiment }: { experiment: Experiment }) {
     const observations = pairs.map(p=>p[arm][metric]);
     return observations.length && observations.every((v): v is number=>v!==null) ? observations.reduce((a,b)=>a+b,0) : null;
   };
+  const baselineDefects=totals('baseline','defects'), candidateDefects=totals('candidate','defects');
+  const net=baselineDefects===null || candidateDefects===null ? null : baselineDefects-candidateDefects;
+  const extraPerCorrection=(metric:'elapsed_ms'|'input_tokens'|'output_tokens',divisor=1)=>{
+    const a=totals('baseline',metric),b=totals('candidate',metric);
+    return net && net>0 && a!==null && b!==null ? ((b-a)/net/divisor).toLocaleString(undefined,{maximumFractionDigits:2}):'Unavailable';
+  };
   const uniqueCases = new Set(pairs.map(p=>p.case_sha256)).size;
   return <div className="grid gap-2">
     <p>{coverage.fully_scored} of {coverage.planned} pairs scored · {coverage.candidate_wins} candidate wins · {coverage.candidate_regressions} regressions · {coverage.ties} ties</p>
     <p>{uniqueCases} distinct {uniqueCases===1?'case':'cases'}. Repeats on the same packet share its difficulty. Human grading follows execution.</p>
+    {net!==null && (net>0 ? <p>{net} fewer final defects. Per net correction, the candidate used {extraPerCorrection('elapsed_ms',1000)} additional seconds,
+      {' '}{extraPerCorrection('input_tokens')} additional input tokens and {extraPerCorrection('output_tokens')} additional output tokens.</p> :
+      <p>{net===0?'Both workflows finished with the same defect count.':`The candidate finished with ${-net} additional defects.`} Cost per net correction is undefined.</p>)}
     {report.data.paired_spread?.defects && <p>Observed difference per pair · {report.data.paired_spread.defects.minimum} to {report.data.paired_spread.defects.maximum} final defects.
       {report.data.paired_spread.elapsed_ms && ` Elapsed difference ranged from ${(report.data.paired_spread.elapsed_ms.minimum/1000).toFixed(2)} to ${(report.data.paired_spread.elapsed_ms.maximum/1000).toFixed(2)} seconds.`}</p>}
     <div className="overflow-x-auto"><table><caption>Workflow totals</caption>
@@ -58,6 +67,7 @@ function Results({ experiment }: { experiment: Experiment }) {
           f.assessment==='draft_passed_check'?'Flagged field passed the independent check':f.assessment==='draft_failed_check'?'Flagged field failed the independent check':'Outside the scored rubric'}</p>)}
         {pair[arm].corrected.length>0 && <p>Corrected in revision · {pair[arm].corrected.join(', ')}</p>}
         {pair[arm].introduced.length>0 && <p>Introduced in revision · {pair[arm].introduced.join(', ')}</p>}
+        {pair[arm].human_review_ms!==undefined && <p>Human grading time · {pair[arm].human_review_ms===null?'Unmeasured':pair[arm].human_review_ms+' ms'}</p>}
         <p>Provider retries · {shown(pair[arm].provider_retries ?? null)}</p>
         {pair[arm].checks.map((check,i) => <div key={i}>{check.label} · {check.passed === null ? 'Unscored' : check.passed ? 'Pass' : 'Defect'}{check.passed===false && check.severity ? ' · '+check.severity : ''}</div>)}
         {turns.filter(t => t.pair === pair.pair && t.arm === arm).map(t => <details key={t.seq}><summary>{t.role} · {t.result?.state ?? 'Pending'}</summary>
