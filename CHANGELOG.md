@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.20.1] - 2026-12-02
+
+### Security
+
+- Security: OpenSSL 3.5.10 (CVE-2026-107494). The image requires Alpine `libssl3` and `libcrypto3`
+  3.5.10-r0 or later, which fix a denial of service through unbounded QUIC frame queueing, and the
+  release workflow checks both packages before publishing. No behaviour changes.
+
 ## [0.20.0] - 2026-12-01
 
 ### Fixed
