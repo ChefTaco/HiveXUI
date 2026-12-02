@@ -3,7 +3,7 @@
   "product": "ardentstudio-browser",
   "version": 1,
   "repository": "https://github.com/ChefTaco/ArdentStudio",
-  "revision": "ba4ff0268eab4792307fab17660f1477bfd7e82d",
+  "revision": "219bb3c5693c46c5b7a4eaf6cc01b7f2b33f0fa9",
   "files": [
     {
       "path": "browser.ts",
