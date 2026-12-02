@@ -84,6 +84,20 @@ const submit = async (drawer: HTMLElement) => {
 };
 
 describe('Create agent from definition', () => {
+  it('requires an explicit decision after reviewing a canary and attaches the matching target digest', async () => {
+    const digest = 'c'.repeat(64);
+    studioRoutes({ checks: [{ definition: { name:'Archivist', sha256:'b'.repeat(64) }, omitted:[], preflight:{ok:true,problems:[]}, review_sha256:digest }] });
+    const drawer = await openDrawer();
+    await type(fieldInput('Profile ID'),'canary');
+    await type(fieldInput('Emberpath client key'),KEY);
+    await click(button('Review canary',drawer)); await settle(20);
+    expect(posted().some(([path])=>path==='/deploy')).toBe(false);
+    expect(drawer.textContent).toContain('node-1 / canary');
+    expect(drawer.innerHTML).not.toContain(KEY);
+    await click(button('Install reviewed canary',drawer)); await settle(20);
+    expect(server.mutations().find(r=>r.path.endsWith('/deploy'))?.body).toMatchObject({ profile:'canary', review_sha256:digest });
+  });
+
   it('pins the reviewed Lucent receipt in both preflight and creation when selected',async()=>{
     const extension={name:'@hivemagnus/lucent',version:'0.1.0',integrity:'sha512-'+'a'.repeat(86)+'==',packageTreeSha256:'b'.repeat(64)};
     retained=[extension];

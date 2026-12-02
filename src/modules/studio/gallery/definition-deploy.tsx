@@ -77,6 +77,9 @@ function DeployFormView({ templateId, version, onClose }: { templateId: string; 
 
   // The Emberpath client key lives here, apart from the form, only until the requests that carry it are sent.
   const [emberpathKey, setEmberpathKey] = useState('');
+  const [evidenceProject, setEvidenceProject] = useState('');
+  const [evidenceId, setEvidenceId] = useState('');
+  const [review, setReview] = useState<{ digest: string; request: ReturnType<typeof deployRequests>['deploy']; key: string }>();
   const [errors, setErrors] = useState<DeployErrors>({});
   const [problems, setProblems] = useState<PreflightProblem[]>([]);
   const [message, setMessage] = useState<string | null>(null);
@@ -113,7 +116,23 @@ function DeployFormView({ templateId, version, onClose }: { templateId: string; 
     );
   }
 
-  async function create() {
+  async function applyReviewed() {
+    if (!review || busy) return;
+    setBusy(true);
+    setMessage(null);
+    try {
+      setOperation(await deployDefinition(templateId, version, review.request, review.key));
+      setReview(undefined);
+    } catch (error) {
+      const refusal = deployRefusal(error,needs!);
+      setMessage(refusal.message ?? 'The reviewed install was refused. Check the evidence and target, then review again.');
+      setErrors(refusal.errors);
+      setProblems(refusal.problems);
+      // A lost response may follow an accepted install. Retain the same idempotency key for a retry.
+    } finally { setBusy(false); }
+  }
+
+  async function create(canary = false) {
     const found = validateDeploy(form, needs!, emberpathKey);
     setErrors(found);
     setProblems([]);
@@ -133,6 +152,12 @@ function DeployFormView({ templateId, version, onClose }: { templateId: string; 
     }
     setBusy(true);
     try {
+      if (canary) {
+        requests.check.profile = requests.deploy.profile;
+        if ((evidenceProject.trim() === '') !== (evidenceId.trim() === '')) {
+          setMessage('Supply both the project and experiment ID to attach evidence.'); return;
+        }
+      }
       const checked = await checkDefinitionDeploy(templateId, version, requests.check);
       if (!checked.preflight.ok) {
         const { errors: fieldErrors, rest } = preflightErrors(checked.preflight.problems, needs!);
@@ -140,7 +165,13 @@ function DeployFormView({ templateId, version, onClose }: { templateId: string; 
         setProblems(rest);
         return;
       }
-      setOperation(await deployDefinition(templateId, version, requests.deploy, idempotencyKey()));
+      if (canary) {
+        if (!checked.review_sha256) { setMessage('Update Studio to review a canary target.'); return; }
+        setReview({ digest: checked.definition.sha256, key: idempotencyKey(), request: { ...requests.deploy, review_sha256: checked.review_sha256,
+          ...(evidenceId.trim() ? { project_id: evidenceProject.trim(), experiment_id: evidenceId.trim() } : {}) } });
+      } else {
+        setOperation(await deployDefinition(templateId, version, requests.deploy, idempotencyKey()));
+      }
     } catch (caught) {
       const refusal = deployRefusal(caught, needs!);
       setErrors(refusal.errors);
@@ -152,6 +183,26 @@ function DeployFormView({ templateId, version, onClose }: { templateId: string; 
   }
 
   const { definition, omitted } = built.data;
+  if (review) return <section className="grid gap-3" aria-label="Reviewed canary target">
+    <h3>Review canary installation</h3>
+    <p>Install {definition.name} as a separate, unassigned profile on the selected host. Approval requires a linked Magnus administrator.</p>
+    <dl className="grid gap-1 break-words">
+      <dt>New profile</dt><dd>{review.request.node_id} / {review.request.profile}</dd>
+      <dt>Definition SHA-256</dt><dd><code>{review.digest}</code></dd>
+      <dt>Runtime</dt><dd>{definition.runtime.package} {definition.runtime.version} · {definition.config.execution.backend}</dd>
+      <dt>Model</dt><dd>{definition.config.model.emberpath_alias ?? review.request.bindings.model}</dd>
+      <dt>Target bindings</dt><dd>{Object.entries(review.request.bindings).map(([k,v]) => k+' = '+v).join(', ')}</dd>
+      <dt>Skills</dt><dd>{definition.skills.map(s=>s.slug+'@'+s.version+' '+s.sha256).join(', ') || 'None'}</dd>
+      <dt>Extensions</dt><dd>{(review.request.lucent ? [review.request.lucent] : definition.extensions).map(e=>e.name+'@'+e.version+' '+e.package_tree_sha256).join(', ') || 'None'}</dd>
+      <dt>Required capabilities</dt><dd>{definition.runtime.required_capabilities.join(', ') || 'Core runtime'}</dd>
+      <dt>Omitted template settings</dt><dd>{omitted.map(o=>o.name+' — '+o.reason).join(', ') || 'None'}</dd>
+      {review.request.experiment_id && <><dt>Project experiment</dt><dd>{review.request.experiment_id}</dd></>}
+    </dl>
+    <details><summary>Persona</summary><pre className="whitespace-pre-wrap">{definition.persona.soul_md}{'\n'}{definition.persona.identity_md}</pre></details>
+    {message && <p role="alert">{message}</p>}
+    <Button disabled={busy} onClick={()=>{ setReview(undefined); setMessage(null); }}>Change target</Button>
+    <Button loading={busy} onClick={()=>void applyReviewed()}>Install reviewed canary</Button>
+  </section>;
   return (
     <form className="grid gap-4" noValidate onSubmit={(event) => { event.preventDefault(); void create(); }}>
       <p className="m-0 text-sm">
@@ -196,10 +247,15 @@ function DeployFormView({ templateId, version, onClose }: { templateId: string; 
       {needs.emberpathKey ? (
         <EmberpathKeyField value={emberpathKey} onChange={(value) => { setEmberpathKey(value); setErrors(({ emberpathKey: _drop, ...rest }) => rest); }} error={errors.emberpathKey} profileId={form.profileId} />
       ) : null}
+      <details><summary>Canary evidence</summary>
+        <Field label="Project ID"><TextInput value={evidenceProject} onChange={setEvidenceProject}/></Field>
+        <Field label="Finished revision experiment ID"><TextInput value={evidenceId} onChange={setEvidenceId}/></Field>
+      </details>
       <Problems problems={problems} />
       {message ? <p role="alert" className="m-0 break-words text-sm text-danger">{message}</p> : null}
       <div className="flex flex-wrap justify-end gap-2">
         <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
+        <Button type="button" disabled={busy || !choices.length} onClick={()=>void create(true)}>Review canary</Button>
         <Button type="submit" variant="primary" icon={<Rocket className="size-4" />} loading={busy} disabled={!choices.length}>Create agent</Button>
       </div>
     </form>

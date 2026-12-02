@@ -5,7 +5,8 @@ import { errorMessage } from '../../magnus/api/errors';
 import { idempotencyKey } from '../api/client';
 import type { TeamRevision } from '../api/endpoints';
 import { StudioLink } from '../link';
-import { projectHref } from '../routes';
+import { projectHref, reviewHistoryHref } from '../routes';
+import { provenanceOf } from './delivery';
 import { anchorLabel } from './anchors';
 import { addComment, requestRevision, resolveComment, type CommentAnchor, type Deliverable, type ReviewComment, type Revision } from './api';
 import { when } from '../agents/shared';
@@ -151,7 +152,7 @@ function RevisionRequest({ projectId, deliverable, selected, roles, onDone }: { 
 }
 
 export function CommentsPanel(props: CommentsProps) {
-  const { projectId, deliverable, comments, focused, onFocus, onOpenRevision, readOnly, onChanged } = props;
+  const { projectId, deliverable, revision, comments, focused, onFocus, onOpenRevision, readOnly, onChanged } = props;
   const [filter, setFilter] = useState<'open' | 'resolved' | 'all'>('open');
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
   const [busy, setBusy] = useState('');
@@ -207,6 +208,11 @@ export function CommentsPanel(props: CommentsProps) {
               <p className="m-0 mt-1 text-xs text-text-muted">
                 {comment.author} · {when(comment.created_at)}
               </p>
+              {revision.source_task_id ? (
+                <StudioLink className="text-xs" href={reviewHistoryHref(projectId, revision.source_task_id, deliverable.id, revision.id, comment.id, provenanceOf(revision))}>
+                  Investigate this passage
+                </StudioLink>
+              ) : null}
               {comment.revision_task_id || comment.addressed_in_revision_id ? (
                 <p className="review-comment__links m-0 mt-2 text-xs">
                   {comment.revision_task_id ? (

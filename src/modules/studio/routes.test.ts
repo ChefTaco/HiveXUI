@@ -1,11 +1,18 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { goStudio, isStudioPath, openStudio, safeOrigin, studioOrigin } from './paths';
-import { areaHref, labHref, matchStudioRoute, STUDIO_ROUTES } from './routes';
+import { areaHref, labHref, matchStudioRoute, reviewHistoryHref, reviewReturnHref, STUDIO_ROUTES } from './routes';
 
 afterEach(() => history.replaceState(null, '', '/'));
 
 describe('Studio routes', () => {
+  it('returns from a task to the exact reviewed revision and optional passage', () => {
+    const historyUrl = new URL(reviewHistoryHref('sample', 'task-1', 'file-2', 'revision-3', 'comment-4'), location.origin);
+    expect(historyUrl.searchParams.get('lineage')).toBe('task-1');
+    expect(reviewReturnHref('sample', historyUrl.searchParams)).toBe('/studio/p/sample/review?d=file-2&rev=revision-3&comment=comment-4');
+    expect(reviewReturnHref('sample', new URLSearchParams('lineage=task-1'))).toBeUndefined();
+  });
+
   it('has a page for every address in the plan', () => {
     const cases: Array<[string, string, Record<string, string>]> = [
       ['/studio', 'home', {}],

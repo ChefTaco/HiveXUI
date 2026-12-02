@@ -188,6 +188,7 @@ Recent outcomes. Each opens the **Tasks** drawer at that group.
   now (**It applied**, **It did not apply**, **Retry with a new deadline**, **Abandon**), each behind a
   confirmation that says what it does. A decision is sent once with an idempotency key; a retry after
   a lost answer replays it. Without Studio 0.5.0, Ardent 3.2.0 and Magnus 3.3.0 nothing is offered.
+- **Investigate a passage.** Open the investigation link on a review comment to inspect its producer task. Return to the reviewed revision to reopen that specific comment. Supported model attempts show which tool-result messages the fitter kept, shortened or omitted; older attempts display that evidence as unavailable.
 - **Execution history** (the lineage drawer, `?lineage=`). The chain from the originating request
   through hand-offs, reassignments and workflow steps to this task and what it started; for each
   Ardent attempt, its model attempts (with the Emberpath trace when Emberpath 2.6.0 links them),
@@ -462,3 +463,11 @@ drops it.
   Magnus's reason (for example "Only a Magnus administrator can change an agent").
 - **PDF quote highlight.** A comment on selected PDF text opens its page, but the quoted text is
   not highlighted on the page. Region comments on PDFs and images are drawn.
+
+### Compare reviewed work
+
+In Deliverable Review, open the execution history from the revision or anchored comment. The source inventory identifies the packet the coordinator actually supplied. A recorded model request distinguishes retained, shortened and omitted tool results. Exact matching project attachments can be downloaded with the current sign-in. The selected request can be bookmarked. Return to the revision to verify the cited fact.
+
+Save as evaluation previews the exact redacted input and rubric stored in the project. Project evaluations can compare two persona revisions or a producer with and without a reviewer. New isolated runs request fixed sampling and capped model work. The report includes per-call evidence and paired totals. Grade answers opens the human rubric without arm labels. The full report includes the draft, review, revision and independent final checks.
+
+From the candidate template’s Create agent drawer, choose Review canary to inspect the definition, target bindings, package pins, omissions and persona. A project ID and a finished revision experiment attach evidence to the exact candidate. The install creates a separate profile. Keep the current role binding until the smoke task passes.

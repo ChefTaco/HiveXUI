@@ -165,8 +165,8 @@ export function formatUsage(usage: unknown): string | null {
   if (!usage || typeof usage !== 'object') return null;
   const record = usage as Record<string, unknown>;
   const number = (key: string) => (typeof record[key] === 'number' ? (record[key] as number) : undefined);
-  const input = number('prompt_tokens') ?? number('input_tokens');
-  const output = number('completion_tokens') ?? number('output_tokens');
+  const input = number('prompt_tokens') ?? number('input_tokens') ?? number('promptTokens');
+  const output = number('completion_tokens') ?? number('output_tokens') ?? number('completionTokens');
   if (input === undefined && output === undefined) return null;
   return `${input ?? '?'} in · ${output ?? '?'} out`;
 }

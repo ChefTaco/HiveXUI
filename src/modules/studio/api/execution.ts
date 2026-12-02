@@ -89,14 +89,24 @@ const optional = <S extends z.ZodType>(schema: S) => schema.optional().catch(und
 const text = z.string().nullable().catch(null);
 const count = z.number().int().nullable().catch(null);
 /** Ardent's `GET /tasks/{id}/lineage` (ChefTaco/Ardent src/lineage.ts), passed through Magnus and Studio. */
+const requestSourcesSchema = z.object({
+  total: z.number().int().nonnegative(),
+  sources: z.array(z.object({
+    index: z.number().int().nonnegative(), toolCallId: z.string().optional(), sha256: z.string(),
+    disposition: z.enum(['retained', 'shortened', 'omitted', 'checkpointed']), reasons: z.array(z.string())
+  })).max(128)
+});
 export const ardentLineageSchema = z.object({
+  project_search:optional(z.object({project_id:z.string(),limit:z.number(),returned_ids:z.array(z.string()).max(5)})),
+  mission_sources: optional(z.array(z.object({ call_id:z.string(), title:z.string(), content_sha256:z.string() })).max(64)),
   task_id: z.string(),
   execution: executionRefsSchema.optional(),
   parent: optional(z.object({ ref: z.string(), local_task_id: z.string().optional() })),
   children: z.array(z.object({ ref: z.string(), local_task_id: z.string(), source: z.string().catch('') })).catch([]),
   continuations: z.array(z.object({ ref: z.string(), local_task_id: z.string(), source: z.string().catch('') })).catch([]),
   model_attempts: z
-    .array(z.object({ step: z.number().int(), attempt: z.number().int(), backend: text, request_id: text, ref: text, started_ms: z.number().catch(0), usage: z.unknown().optional(), repair: z.boolean().optional() }))
+    .array(z.object({ step: z.number().int(), attempt: z.number().int(), backend: text, request_id: text, ref: text, started_ms: z.number().catch(0), usage: z.unknown().optional(), repair: z.boolean().optional(),
+      persona_sha256: optional(z.string()), retries: optional(z.number()), reported_model: optional(z.string()), requested_model: optional(z.string()), request_sources: optional(requestSourcesSchema) }))
     .catch([]),
   tools: z.array(z.object({ call_id: z.string(), name: z.string(), effect: text, state: z.string() })).catch([]),
   artifacts: z
