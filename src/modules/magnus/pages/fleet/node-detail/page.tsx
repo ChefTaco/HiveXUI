@@ -18,7 +18,7 @@ import { AgentSelfUpgradeBadge, UpgradeReadinessBadge, UpgradeReadinessPanel } f
 import { GpuTelemetryCard } from './gpu-card';
 import { HermesCard, SkillsDrawer } from './hermes-card';
 import { NodeMetricsChart } from './metrics-chart';
-import { cockpitUrl, detectedSkills, findInstallation, formatBytes, parseServices, parseSystemUpdates, parseWazuh } from './node-data';
+import { cockpitLink, detectedSkills, findInstallation, formatBytes, parseServices, parseSystemUpdates, parseWazuh } from './node-data';
 import { NodePersonalityCard } from './personality-card';
 import { DiskCard, ForecastCard, Row, ServiceChecksCard, SystemUpdatesCard, WazuhCard } from './posture-cards';
 import { QuickCommandBar } from './quick-commands';
@@ -113,7 +113,7 @@ export default function NodeDetailPage() {
   const worstDisk = disks.reduce<(typeof disks)[number] | null>((worst, disk) => (!worst || disk.usagePercent > worst.usagePercent ? disk : worst), null);
   const failure = node.status === 'DEGRADED' || node.agent?.status === 'ERROR' ? nodeError(node.metadata) : null;
   const tags = parseTags(node.tags);
-  const cockpit = health?.cockpitAvailable ? cockpitUrl(node.ipAddress) : null;
+  const cockpit = health?.cockpitAvailable ? cockpitLink(node.ipAddress) : null;
   const unread = [
     { name: 'Health', resource: healthResource },
     { name: 'Capacity forecast', resource: forecastResource },
@@ -233,7 +233,7 @@ export default function NodeDetailPage() {
                 <Row label="Agent status">{node.agent?.status ?? '—'}</Row>
                 <Row label="Last heartbeat"><span className="num">{formatTime(node.lastHeartbeatAt)}</span></Row>
                 <Row label="Cockpit">
-                  {cockpit ? <a href={cockpit} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1">Available<ExternalLink aria-hidden="true" className="size-3" /></a> : <span className="text-text-muted">Not available</span>}
+                  {cockpit ? <a href={cockpit.href} target="_blank" rel="noopener noreferrer" className="inline-flex max-w-full items-center gap-1"><span className="min-w-0 wrap-anywhere">Open Cockpit ({cockpit.host})</span><ExternalLink aria-hidden="true" className="size-3 shrink-0" /></a> : <span className="text-text-muted">Not available</span>}
                 </Row>
                 <Row label="CPU cores"><span className="num">{health?.cpuCores ?? '—'}</span></Row>
                 <Row label="Memory used"><span className="num">{health ? `${formatBytes(health.memoryUsedBytes)} / ${formatBytes(health.memoryTotalBytes)}` : '—'}</span></Row>

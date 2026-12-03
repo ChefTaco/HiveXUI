@@ -45,6 +45,8 @@
 - A request to Oathweave that gets no answer fails after 30 seconds instead of waiting forever. At
   start-up that shows **The identity service is unreachable** with **Retry**, as any other outage
   does.
+- The Cockpit link on node details opens only a valid IP address (IPv6 with or without brackets) or DNS name, and its text names the host it opens, as in "Open Cockpit (node-1.example.com)". Any other node address shows "Not available".
+
 
 ## [0.21.1] - 2026-12-02
 
