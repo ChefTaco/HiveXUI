@@ -25,6 +25,8 @@ import { createRequestId, failureMeta, HiveApiError, readApiFailure, REQUEST_ID_
  * not recognise rather than treating it as public.
  */
 export const REGISTRY_PREFIX = '/api/registry';
+/** The Oathweave browser client of the Registry's signed-in reads; fresh setup and console-clients create it. */
+export const REGISTRY_INVENTORY_CLIENT = 'hivexui-registry';
 const READ_TIMEOUT_MS = 5000;
 /** How long the first paint may wait. A later answer still applies, through `subscribeRegistry`. */
 export const FIRST_PAINT_BUDGET_MS = 300;

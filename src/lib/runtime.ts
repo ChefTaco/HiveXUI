@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { createBrowserAuth } from './browser-auth';
-import { REGISTRY_PREFIX, registryAllows, startRegistry } from './registry';
+import { REGISTRY_INVENTORY_CLIENT, REGISTRY_PREFIX, registryAllows, startRegistry } from './registry';
+import type { ConsoleSignIn } from './authorization-portal';
 import {
   configureEndpoint,
   requireConfiguredProducts,
@@ -142,6 +143,11 @@ let enrollmentInstallation: string | undefined;
 let identityClients: readonly string[] = [];
 /** The Oathweave public clients HiveXUI signs in with, one per configured product. Empty without suite sign-in. */
 export const browserClientIds = (): readonly string[] => identityClients;
+/**
+ * The console's own sign-in, which the authorization portal never answers: this origin and every
+ * client the console signs in with, the Registry's included whether or not it is enabled yet.
+ */
+export const consoleSignIn = (): ConsoleSignIn => ({ origin: location.origin, clients: [...new Set([...identityClients, REGISTRY_INVENTORY_CLIENT])] });
 export const enrollmentInstallationId = () => enrollmentInstallation;
 export function selectEnrollmentInstallation(value: string): void {
   if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(value)) throw new Error('Select an explicit installation identifier');
@@ -204,8 +210,7 @@ export async function initializeRuntime(): Promise<void> {
   } else signInMissing = true;
 }
 
-/** The Oathweave browser client of the Registry's inventory read; fresh setup and console-clients create it. */
-export const REGISTRY_INVENTORY_CLIENT = 'hivexui-registry';
+export { REGISTRY_INVENTORY_CLIENT };
 /**
  * Signs in to the Hive Registry, for its inventory read only, once the Registry announces it. The
  * client and prefix are fixed, so runtime.json need not name them. A no-op without suite sign-in.

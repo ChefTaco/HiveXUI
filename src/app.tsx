@@ -18,7 +18,7 @@ import { ViewBoundary } from './components/view-boundary';
 import { adminApi, ApiError, SecondFactorRequired } from './lib/api';
 import { onSessionEnded, signInServiceUnreachable, type SessionEnd } from './lib/session-events';
 import { LoginRequired, MfaRequired, PasskeySignInUnavailable, PasswordExpired } from './lib/browser-auth';
-import { parsePortalAuthorization, requiresFreshSignIn, type PortalAuthorizationRequest } from './lib/authorization-portal';
+import { ConsoleSignInRefused, parsePortalAuthorization, requiresFreshSignIn, type PortalAuthorizationRequest } from './lib/authorization-portal';
 import {
   breadcrumbs,
   findActiveNav,
@@ -42,6 +42,7 @@ import {
   browserIdentity,
   browserSignInMissing,
   chooseLocalSignIn,
+  consoleSignIn,
   localSignIn,
   localSignInOffered,
   productEnabled,
@@ -249,8 +250,10 @@ function SignedIn({ user, onLogout }: { user: AdminUser | null; onLogout: () => 
 
 function AuthorizationPortal() {
   const [selection] = useState(() => {
-    try { return { request: parsePortalAuthorization(location.search), error: '' }; }
-    catch { return { request: null, error: 'This authorization request is invalid. Return to the application to start sign-in again.' }; }
+    // The portal serves other applications. A request that names the console itself is refused here,
+    // before anything is asked of Oathweave.
+    try { return { request: parsePortalAuthorization(location.search, consoleSignIn()), error: '' }; }
+    catch (caught) { return { request: null, error: caught instanceof ConsoleSignInRefused ? caught.message : 'This authorization request is invalid. Return to the application to start sign-in again.' }; }
   });
   // 'approve' asks Oathweave; 'sign-in' shows the form (no session, or a new sign-in is required).
   const [phase, setPhase] = useState<'checking' | 'sign-in' | 'approve'>('checking');

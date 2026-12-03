@@ -10,6 +10,15 @@
   failed. You are still signed in on this browser.** with the reason and **Try signing out again**.
   Before, the sign-in form appeared anyway and a reload opened the console again. The console's
   other tabs now follow only a sign-out that succeeded.
+- The sign-in portal (`/auth/authorize`) refuses a request that names the console itself as the
+  application: a callback on the console's own origin, or any Oathweave client the console signs
+  in with. It shows **This sign-in link names the console itself as the application, so it was
+  refused and nothing was authorized.** and asks Oathweave for nothing. Before, such a link put an
+  authorization code for one of the console's clients into the address. Other applications' sign-in
+  through the portal is unchanged.
+- The image's access log records each request's path without its query, and "-" in place of the
+  referrer, so an authorization code or state in an address is never written to the log. Log
+  columns are otherwise those of nginx's default format.
 - A request to Oathweave that gets no answer fails after 30 seconds instead of waiting forever. At
   start-up that shows **The identity service is unreachable** with **Retry**, as any other outage
   does.

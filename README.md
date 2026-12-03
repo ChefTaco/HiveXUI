@@ -433,6 +433,13 @@ portal does not redirect errors to unvalidated targets. Authorization requests a
 memory and are invalidated on logout or session invalidation. Existing suite sign-in and UI deep
 links retain their original behavior.
 
+The portal serves other applications only. It refuses, without asking Oathweave, a request whose
+callback is on the console's own origin or whose client is one the console signs in with (the
+`identity.clients` of `runtime.json` and `hivexui-registry`): the console receives its own codes in
+memory, never in an address. Register a separate Oathweave client for each application that signs
+in through the portal. The image's access log records request paths without the query or the
+referrer, so a code in a callback address is not logged.
+
 **Sign in with a passkey** on the console sign-in form and the portal (normal and forced sign-in)
 uses Oathweave's passwordless sign-in: a discoverable passkey with user verification required, no
 password. It is offered when the browser supports WebAuthn, never on Cindertrace's local sign-in,

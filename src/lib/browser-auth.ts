@@ -3,7 +3,8 @@ import { clearAccess, createApiFetch, refreshResourceAccess, rememberAccess, typ
 import { apiFailureFromBody, createRequestId, failureMeta, HiveApiError, rememberSentRequestId, REQUEST_ID_HEADER, responseRequestId } from './api-error';
 import type { AdminUser } from './types';
 import { z } from 'zod';
-import { authorizationErrorRedirect, authorizationRedirect, validatePortalAuthorization, type PortalAuthorizationRequest } from './authorization-portal';
+import { authorizationErrorRedirect, authorizationRedirect, validatePortalAuthorization, type ConsoleSignIn, type PortalAuthorizationRequest } from './authorization-portal';
+import { REGISTRY_INVENTORY_CLIENT } from './registry';
 import {
   cancelIdentityPrompts,
   requestConsent,
@@ -359,8 +360,17 @@ export function createBrowserAuth(
     expiry.set(product, expiresAt);
     return true;
   }
+  /**
+   * What the portal refuses before it asks Oathweave anything: this origin as the callback, and the
+   * clients this console signs in with. Read at each request, because the Registry's client joins
+   * `config.clients` after start-up.
+   */
+  const ownSignIn = (): ConsoleSignIn => ({
+    origin: location.origin,
+    clients: [...Object.values(config.clients).filter((id): id is string => !!id), REGISTRY_INVENTORY_CLIENT],
+  });
   function approveAuthorization(input: PortalAuthorizationRequest) {
-    const parameters = validatePortalAuthorization(input);
+    const parameters = validatePortalAuthorization(input, ownSignIn());
     const key = JSON.stringify(parameters);
     const existing = portalApprovals.get(key);
     if (existing) return existing;
@@ -381,7 +391,7 @@ export function createBrowserAuth(
       // An answer that must end at the application: prompt=none, declined consent, cancellation.
       const toApplication = (error: unknown) =>
         error instanceof IdentityApiError && typeof error.data.redirectTo === 'string'
-          ? capability(authorizationErrorRedirect(parameters, error.data, config.issuer))
+          ? capability(authorizationErrorRedirect(parameters, error.data, config.issuer, ownSignIn()))
           : undefined;
       let response: unknown;
       try {
@@ -411,17 +421,17 @@ export function createBrowserAuth(
         response = await json('/oauth/authorize', { ...parameters, consent: 'approve' });
       }
       current();
-      return capability(authorizationRedirect(parameters, response, config.issuer));
+      return capability(authorizationRedirect(parameters, response, config.issuer, ownSignIn()));
     })();
     portalApprovals.set(key, approval);
     return approval;
   }
   /** The person cancelled sign-in on the portal: Oathweave returns access_denied to the application. */
   async function cancelAuthorization(input: PortalAuthorizationRequest): Promise<string> {
-    const parameters = validatePortalAuthorization(input);
+    const parameters = validatePortalAuthorization(input, ownSignIn());
     const { prompt: _prompt, maxAge: _maxAge, loginTicket: _ticket, ...fields } = parameters;
     const answer = await json('/oauth/authorize/cancel', fields);
-    return authorizationErrorRedirect(parameters, answer, config.issuer);
+    return authorizationErrorRedirect(parameters, answer, config.issuer, ownSignIn());
   }
   async function ensure(product: Product) {
     if (declined.has(product))

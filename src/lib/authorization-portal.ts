@@ -39,8 +39,35 @@ function redirectUri(value: string): void {
   }
 }
 
-/** Validate the protocol envelope in addition to the owning product request DTO. */
-export function validatePortalAuthorization(value: unknown): PortalAuthorizationRequest {
+/**
+ * The console's own sign-in: its origin and the Oathweave clients it signs in with inside the page.
+ * The console gets its codes in memory, from Oathweave's JSON answer. The portal sends a code in
+ * an address instead, so a link that named the console as the application would leave a code for
+ * the console's own client in the address bar, the browser history and the web server's log.
+ */
+export interface ConsoleSignIn {
+  origin: string;
+  clients: readonly string[];
+}
+
+/** The request names the console itself as the application. Nothing was asked of Oathweave. */
+export class ConsoleSignInRefused extends Error {
+  override name = 'ConsoleSignInRefused';
+  constructor() {
+    super('This sign-in link names the console itself as the application, so it was refused and nothing was authorized. Open the console from its own address instead.');
+  }
+}
+
+function refuseConsoleSignIn(request: PortalAuthorizationRequest, own: ConsoleSignIn): void {
+  if (new URL(request.redirectUri).origin === own.origin || own.clients.includes(request.clientId))
+    throw new ConsoleSignInRefused();
+}
+
+/**
+ * Validate the protocol envelope in addition to the owning product request DTO. With `own`,
+ * also refuse a request for the console's own origin or one of its own clients.
+ */
+export function validatePortalAuthorization(value: unknown, own?: ConsoleSignIn): PortalAuthorizationRequest {
   if (!value || typeof value !== 'object' || Array.isArray(value) ||
       Object.keys(value).some(key => !requestFields.has(key)))
     throw new Error('Unsupported authorization request');
@@ -52,10 +79,11 @@ export function validatePortalAuthorization(value: unknown): PortalAuthorization
       !/^[A-Za-z0-9:_-]+(?: [A-Za-z0-9:_-]+)*$/.test(request.scope) || !request.scope.split(' ').includes('openid'))
     throw new Error('Authorization requires a public client, Code with S256 PKCE, OpenID scope, state and nonce');
   redirectUri(request.redirectUri);
+  if (own) refuseConsoleSignIn(request, own);
   return Object.freeze(request);
 }
 
-export function parsePortalAuthorization(search: string): PortalAuthorizationRequest {
+export function parsePortalAuthorization(search: string, own?: ConsoleSignIn): PortalAuthorizationRequest {
   if (search.length > 8192) throw new Error('Authorization request is too large');
   decodeURIComponent(search); // URLSearchParams otherwise silently replaces malformed UTF-8.
   const query = new URLSearchParams(search);
@@ -69,12 +97,12 @@ export function parsePortalAuthorization(search: string): PortalAuthorizationReq
       body.maxAge = Number(value);
     } else body[parameters[key as keyof typeof parameters]] = value;
   }
-  return validatePortalAuthorization(body);
+  return validatePortalAuthorization(body, own);
 }
 
 /** Append only a validated response to the exact callback that the API accepted. */
-export function authorizationRedirect(request: PortalAuthorizationRequest, value: unknown, issuer: string): string {
-  const input = validatePortalAuthorization(request);
+export function authorizationRedirect(request: PortalAuthorizationRequest, value: unknown, issuer: string, own?: ConsoleSignIn): string {
+  const input = validatePortalAuthorization(request, own);
   const result = BrowserAuthorizationResponseSchema.parse(value);
   if (result.state !== input.state || result.iss !== issuer || !/^[A-Za-z0-9_-]{1,2048}$/.test(result.code))
     throw new Error('Invalid authorization response');
@@ -89,8 +117,8 @@ export function authorizationRedirect(request: PortalAuthorizationRequest, value
  * Oathweave returns for a cancelled, declined or `prompt=none` request. Only the exact callback
  * the request named, with its state and the configured issuer, is accepted.
  */
-export function authorizationErrorRedirect(request: PortalAuthorizationRequest, value: unknown, issuer: string): string {
-  const input = validatePortalAuthorization(request);
+export function authorizationErrorRedirect(request: PortalAuthorizationRequest, value: unknown, issuer: string, own?: ConsoleSignIn): string {
+  const input = validatePortalAuthorization(request, own);
   const result = BrowserAuthorizationErrorResponseSchema.parse(value);
   if (result.state !== input.state || result.iss !== issuer) throw new Error('Invalid authorization response');
   const target = new URL(result.redirectTo);

@@ -71,3 +71,35 @@ describe('static serving', () => {
     expect(dockerfile.trimEnd().split('\n').filter((line) => line.startsWith('USER ')).at(-1)).toBe('USER 101');
   });
 });
+
+// A query can carry a one-time authorization code or its state. The log keeps the path only.
+describe('the access log', () => {
+  const format = /log_format\s+(\S+)\s+((?:'[^']*'\s*)+);/.exec(config);
+  const [, name, body] = format ?? [];
+  const map = /map\s+\$request_uri\s+\$request_path\s*\{([^}]*)\}/.exec(config);
+
+  it('records only variables that cannot hold a query: no request line, URI, arguments or referrer', () => {
+    expect(format, 'a log_format is defined').not.toBeNull();
+    expect([...body!.matchAll(/\$[a-z_]+/g)].map((match) => match[0])).toEqual([
+      '$remote_addr', '$remote_user', '$time_local', '$request_method', '$request_path', '$server_protocol',
+      '$status', '$body_bytes_sent', '$http_user_agent', '$http_x_forwarded_for',
+    ]);
+  });
+
+  it('takes the path from the request as sent, up to the first question mark', () => {
+    expect(map, '$request_path is mapped from $request_uri').not.toBeNull();
+    const pattern = /"~([^"]+)"\s+\$path_only\s*;/.exec(map![1]!);
+    expect(pattern, 'the map captures the path').not.toBeNull();
+    const path = (uri: string) => new RegExp(pattern![1]!).exec(uri)?.groups?.path_only;
+    expect(path('/auth/callback?code=fixture-code&state=fixture-state')).toBe('/auth/callback');
+    expect(path('/auth/authorize?client_id=hivexui-example&redirect_uri=https%3A%2F%2Fapp.example.com%2Fcb%3Fa%3D1')).toBe('/auth/authorize');
+    expect(path('/fleet/commands')).toBe('/fleet/commands');
+    expect(path('/?page=keys')).toBe('/');
+  });
+
+  it('is the only format any route logs with', () => {
+    const logs = [...config.matchAll(/access_log\s+([^;]+);/g)].map((match) => match[1]!.trim());
+    expect(server.directives).toContain(`access_log /var/log/nginx/access.log ${name}`);
+    for (const log of logs) expect(log === 'off' || log.endsWith(` ${name}`), log).toBe(true);
+  });
+});
