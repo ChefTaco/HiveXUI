@@ -1,6 +1,11 @@
 // How a captured skill reads on screen, in plain words. Nothing here talks to the API.
 import type { CaptureFile, HeldCapture } from './api';
-import { EVIDENCE_MAX } from './schemas';
+
+// The limits of Magnus's request schemas (registryConsentRequestSchema and heldCaptureRejectRequestSchema in
+// contracts/magnus), as numbers the page can count against. model.test.ts holds them to the contract.
+export const EVIDENCE_MIN = 20;
+export const EVIDENCE_MAX = 2000;
+export const REASON_MAX = 500;
 
 const EXECUTABLE = 493;
 /** The most a typed note may hold, so the evidence Magnus stores stays within its limit. */

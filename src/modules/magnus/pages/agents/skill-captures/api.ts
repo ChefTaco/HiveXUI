@@ -2,17 +2,17 @@
 // agent writes or changes on one host applies there at once; the other hosts get it only after approval.
 // Every route here is ADMIN only in Magnus, which stays the gate.
 import type { z } from 'zod';
-import { magnus, segment } from '../../../api/client';
-import { MagnusApiError, MagnusContractError } from '../../../api/errors';
 import {
   heldCaptureRejectResponseSchema,
   heldCapturesResponseSchema,
-  REASON_MAX,
   registryConsentResponseSchema,
   registryRevisionReviewResponseSchema,
   type heldCaptureSchema,
   type registryRevisionFileSchema,
-} from './schemas';
+} from '@contracts/magnus/browser';
+import { magnus, segment } from '../../../api/client';
+import { MagnusApiError, MagnusContractError } from '../../../api/errors';
+import { REASON_MAX } from './model';
 
 export type HeldCapture = z.output<typeof heldCaptureSchema>;
 export type HeldCaptures = z.output<typeof heldCapturesResponseSchema>['data'];

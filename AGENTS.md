@@ -51,7 +51,8 @@ Contracts are vendored, never imported from a sibling checkout. Refresh Magnus w
 `npm run contracts:magnus:import` and `npm run magnus:provenance`, ArdentStudio with
 `npm run contracts:ardentstudio:import`; the other contracts are copied from the owning product's
 reviewed export with their provenance updated. When the Magnus contract moves, update the README's
-statement of the vendored Magnus version (Magnus 4.0.0, `a5cc750`, now).
+statement of the vendored Magnus revision (Magnus `main` at `6e4801b`, five commits after the 4.4.1 tag, now;
+`contracts/magnus/provenance.json` holds the full revision).
 `@hivemagnus/hive-common` supplies `/errors` and `/contracts` in the browser.
 
 ## Conventions

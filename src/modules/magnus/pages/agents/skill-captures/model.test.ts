@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { heldCaptureRejectRequestSchema, heldCapturesResponseSchema, registryConsentRequestSchema, registryRevisionReviewResponseSchema } from '@contracts/magnus/browser';
 import type { CaptureFile, HeldCapture } from './api';
 import { capture, review } from './fixtures';
-import { approvalEvidence, approvalMessage, filesSummary, formatBytes, hiddenCharacters, inReadingOrder, modeLabel, NOTE_MAX, profileLabel, rejectionMessage, revealHidden, waitingHeadline } from './model';
-import { EVIDENCE_MAX, EVIDENCE_MIN, heldCapturesResponseSchema, registryRevisionReviewResponseSchema } from './schemas';
+import { approvalEvidence, approvalMessage, EVIDENCE_MAX, EVIDENCE_MIN, filesSummary, formatBytes, hiddenCharacters, inReadingOrder, modeLabel, NOTE_MAX, profileLabel, REASON_MAX, rejectionMessage, revealHidden, waitingHeadline } from './model';
 
 const held = (overrides: Record<string, unknown> = {}) => capture(overrides) as unknown as HeldCapture;
 const files = review().files as unknown as CaptureFile[];
@@ -66,12 +66,18 @@ describe('the wording of the captured-skill review', () => {
   });
 });
 
-describe('the local schemas of the review routes', () => {
-  it('accept what Magnus sends and strip what the page does not use', () => {
+describe('the Magnus contract of the review routes', () => {
+  it('accepts what Magnus sends and strips what it does not publish', () => {
     const listed = heldCapturesResponseSchema.parse({ success: true, data: { total: 1, captures: [{ ...capture(), internal: 'not for the page' }] } });
     expect(listed.data.captures[0]).toEqual(capture());
-    const read = registryRevisionReviewResponseSchema.parse({ success: true, data: review() });
-    expect(Object.keys(read.data).sort()).toEqual(['files', 'kind', 'revision', 'sha256', 'slug', 'status']);
+    const read = registryRevisionReviewResponseSchema.parse({ success: true, data: { ...review(), internal: 'not for the page' } });
+    expect(read.data).toEqual(review());
+  });
+  it('has the limits the page counts against', () => {
+    const evidence = (length: number) => registryConsentRequestSchema.safeParse({ evidence: 'x'.repeat(length) }).success;
+    expect([EVIDENCE_MIN - 1, EVIDENCE_MIN, EVIDENCE_MAX, EVIDENCE_MAX + 1].map(evidence)).toEqual([false, true, true, false]);
+    const reason = (length: number) => heldCaptureRejectRequestSchema.safeParse({ reason: 'x'.repeat(length) }).success;
+    expect([REASON_MAX, REASON_MAX + 1].map(reason)).toEqual([true, false]);
   });
   it('refuse a file mode Magnus never stores, rather than guess what it means', () => {
     expect(heldCapturesResponseSchema.safeParse({ success: true, data: { total: 1, captures: [capture({ files: [{ path: 'SKILL.md', mode: 511, size: 1, sha256: 'b'.repeat(64) }] })] } }).success).toBe(false);
