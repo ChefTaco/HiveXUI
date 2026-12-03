@@ -252,6 +252,20 @@ const memorySearch = (request: Request) => {
 // Returning { __status, body } sets a status. Unmatched /api/** requests get 404 {error:'not mocked'}.
 // Magnus (logical paths under /api/magnus, relative to its /api/v1)
 const magnusOk = (data: unknown) => ({ success: true, data });
+// A skill a Hermes agent captured on node-1, waiting for an administrator: one text file and one program.
+const CAPTURED_SKILL_MD = '---\nname: draw-maps\ndescription: Draws maps from place names\n---\n# Draw maps\n\nRun scripts/draw.sh with a place name.\n';
+const CAPTURED_SCRIPT = '#!/bin/sh\nset -eu\nprintf \'Drawing %s\\n\' "$1"\n';
+export const HELD_CAPTURE = {
+  slug: 'draw-maps', revision: 2, sha256: 'a'.repeat(64), sourceHost: 'node-1', createdAt: T1, capturedByInstallationId: 'hi-1',
+  authorProfileId: 'hp-1', authorProfileName: 'node-scout', tags: ['writers'], installPath: 'draw-maps',
+  files: [{ path: 'SKILL.md', mode: 420, size: CAPTURED_SKILL_MD.length, sha256: 'b'.repeat(64) }, { path: 'scripts/draw.sh', mode: 493, size: CAPTURED_SCRIPT.length, sha256: 'c'.repeat(64) }],
+};
+const HELD_CAPTURE_REVIEW = {
+  kind: 'skill', slug: 'draw-maps', revision: 2, sha256: 'a'.repeat(64), status: 'needs-consent', sourceHost: 'node-1', publishedBy: 'node:hi-1', createdAt: T1,
+  ownerInstallationId: 'hi-1', tags: ['writers'], authorProfileId: 'hp-1', capturedByInstallationId: 'hi-1', admissionReason: 'capture-review', consentBy: null,
+  artifact: { format: 'magnus-hermes-skill-v1', installPath: 'draw-maps' },
+  files: [{ ...HELD_CAPTURE.files[0], text: CAPTURED_SKILL_MD }, { ...HELD_CAPTURE.files[1], text: CAPTURED_SCRIPT }],
+};
 const MAGNUS_SESSION = { userId: 'usr_admin', role: 'ADMIN', capabilities: { hermes: true, terminal: false, agentVersion: '2.0.0', magnusVersion: '2.0.0', securityConsoleUrl: null } };
 /** A Magnus 3.0.2 session: the upgrade drawer offers Allow major upgrade (allowMajor, Magnus 3.0.1). */
 export const MAGNUS_SESSION_V3 = { ...MAGNUS_SESSION, capabilities: { ...MAGNUS_SESSION.capabilities, agentVersion: '3.0.2', magnusVersion: '3.0.2' } };
@@ -499,6 +513,8 @@ export const ROUTES: Array<[string, RegExp, Answer]> = [
   ['GET', /^\/api\/magnus\/nodes\?page=1&pageSize=\d+&query=/, { success: true, data: [{ ...AGENT_NODE, health: null }], meta: { total: 1, page: 1, pageSize: 6, hasMore: false } }],
   ['GET', /^\/api\/magnus\/orchestra\/installations$/, magnusOk([HERMES_INSTALLATION])],
   ['GET', /^\/api\/magnus\/orchestra\/profiles$/, magnusOk(HERMES_PROFILES)],
+  ['GET', /^\/api\/magnus\/hermes-registry\/held-captures$/, magnusOk({ total: 1, captures: [HELD_CAPTURE] })],
+  ['GET', /^\/api\/magnus\/hermes-registry\/revisions\/skill\/draw-maps\/2$/, magnusOk(HELD_CAPTURE_REVIEW)],
   ['POST', /^\/api\/memory\/memories\/search\?workspace_id=\*$/, (_match: RegExpMatchArray, _url: URL, request: Request) => memorySearch(request)],
   ['GET', /^\/api\/magnus\/nodes\?page=1&pageSize=\d+$/, { success: true, data: [], meta: { total: 0, page: 1, pageSize: 100, hasMore: false } }],
   ['GET', /^\/api\/magnus\/node-credentials\/summary$/, magnusOk(NODE_CREDENTIAL_SUMMARY)],

@@ -15,4 +15,6 @@ export const agentsRoutes: readonly MagnusRoute[] = [
   { path: '/orchestra/installations', title: 'Hermes installations', capability: 'hermes', load: () => import('../pages/agents/orchestra/installations/page') },
   { path: '/orchestra/profiles', title: 'Hermes profiles', capability: 'hermes', load: () => import('../pages/agents/orchestra/profiles/page') },
   { path: '/hermes-drift', title: 'Hermes drift cockpit', capability: 'hermes', load: () => import('../pages/agents/hermes-drift/page') },
+  // Not ported from the old console: an administrator's review of skills a Hermes agent captured on one host.
+  { path: '/orchestra/skill-captures', title: 'Captured skills', roles: ADMIN, capability: 'hermes', load: () => import('../pages/agents/skill-captures/page') },
 ];

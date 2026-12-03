@@ -7,6 +7,7 @@ import { FxPanel, PageItem } from '../../../effects';
 import Link from '../../../navigation';
 import { useMagnusSession } from '../../../session';
 import { Fact, PostureHero, StatTile } from '../shared/fx';
+import { SkillCapturesAlert } from '../skill-captures/alert';
 import { groupProfiles, HermesStatus, installLabel, readInstallations, readProfiles, summarize, synced } from './shared';
 
 function QuickAction({ label, detail, href, icon }: { label: string; detail: string; href: string; icon: React.ReactNode }) {
@@ -41,6 +42,7 @@ export default function HermesOverviewPage() {
           actions={<Link href="/orchestra/installations" className={buttonClass({ variant: 'primary', size: 'sm', className: 'no-underline' })}><Server className="size-4" />Installations</Link>}
         />
       </PageItem>
+      <SkillCapturesAlert />
       <PageItem>
         <PostureHero label="Healthy installs" sublabel={known ? `${healthy} of ${detected.length} detected` : 'Reading inventory'} value={known ? healthy : null} max={detected.length}>
           <StatTile icon={<Server className="size-4" />} label="Installations" value={known ? detected.length : null} />
