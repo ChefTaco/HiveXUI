@@ -1,10 +1,9 @@
 import { useEffect, useState } from 'react';
-import { AlertCircle, AlertTriangle, ArrowUpCircle, Loader2, Pencil, Plus, Power, RefreshCcwDot, RefreshCw, Server, ShieldCheck, Trash2 } from 'lucide-react';
-import { deleteNodeResponseSchema, systemUpdatesSummaryResponseSchema, tailscaleSummaryResponseSchema } from '@contracts/magnus/browser';
-import { Badge, Button, ConfirmDialog, EmptyState, IconButton, PageHeader, StatusDot, statusTone, TableFrame, LoadingRows, ResourceError } from '@ui';
+import { AlertCircle, AlertTriangle, ArrowUpCircle, Loader2, Pencil, Plus, Power, RefreshCcwDot, RefreshCw, Server, ShieldCheck } from 'lucide-react';
+import { systemUpdatesSummaryResponseSchema, tailscaleSummaryResponseSchema } from '@contracts/magnus/browser';
+import { Badge, Button, EmptyState, IconButton, PageHeader, StatusDot, statusTone, TableFrame, LoadingRows, ResourceError } from '@ui';
 import { relativeTime } from '@lib/format';
 import { cn } from '@lib/cn';
-import { useToast } from '../../../../../components/toast';
 import { magnus, segment } from '../../../api/client';
 import { errorMessage } from '../../../api/errors';
 import { useMagnusResource } from '../../../api/use-resource';
@@ -17,13 +16,13 @@ import { listPendingBindings, readCredentialSummary, type PendingBinding } from 
 import { NodeCredentialsPanel } from '../node-credentials/fleet-panel';
 import { NodeCredentialBadge } from '../node-credentials/node-credential';
 import { AgentUpgradeDrawer } from './agent-upgrade';
+import { NodeDangerOperations } from './danger-operations';
 import { AssignRoleDrawer, EditNodeDrawer, RegisterNodeDrawer } from './node-actions';
 import { diskSeverity, listAllNodes, nodeError, worstPersistentDisk, type NodeRow } from './nodes-api';
 
 const TRANSIENT_POLL_MS = 5000;
 
 export default function NodesPage() {
-  const toast = useToast();
   const { can } = useMagnusSession();
   const canWrite = can(WRITE_ROLES);
   const canDelete = can(ADMIN_ONLY);
@@ -51,8 +50,6 @@ export default function NodesPage() {
   const [registerOpen, setRegisterOpen] = useState(false);
   const [editing, setEditing] = useState<NodeRow | null>(null);
   const [assigning, setAssigning] = useState<NodeRow | null>(null);
-  const [deleting, setDeleting] = useState<NodeRow | null>(null);
-  const [deleteBusy, setDeleteBusy] = useState(false);
   const refreshAll = () => {
     void nodes.refresh();
     void updates.refresh();
@@ -60,20 +57,6 @@ export default function NodesPage() {
     if (canWrite) void credentials.refresh();
     if (canDelete && credentialSummary) void pendingBindings.refresh();
   };
-  async function confirmDelete() {
-    if (!deleting) return;
-    setDeleteBusy(true);
-    try {
-      await magnus.delete(`/nodes/${segment(deleting.id)}`, deleteNodeResponseSchema);
-      toast.success(`${deleting.name} deleted`);
-      setDeleting(null);
-      refreshAll();
-    } catch (error) {
-      toast.error('The node could not be deleted', errorMessage(error));
-    } finally {
-      setDeleteBusy(false);
-    }
-  }
   const summary = updates.data?.data;
   const updatesById = new Map(summary?.nodes.map((node) => [node.id, node.systemUpdates]));
   const tailscaleById = new Map(tailscale.data?.data.nodes.map((node) => [node.id, node.tailscale]));
@@ -141,7 +124,7 @@ export default function NodesPage() {
                   <thead>
                     <tr>
                       {['Name', 'Host', 'Address', 'Status', 'Agent', ...(showCredentials ? ['Node key'] : []), 'Role', 'CPU', 'Memory', 'Persistent disk', 'Updates', 'Tailscale key', 'Last heartbeat'].map((heading) => <th key={heading}>{heading}</th>)}
-                      {canWrite || canDelete ? <th><span className="sr-only">Actions</span></th> : null}
+                      {canWrite ? <th><span className="sr-only">Actions</span></th> : null}
                     </tr>
                   </thead>
                   <tbody>
@@ -155,10 +138,8 @@ export default function NodesPage() {
                         showCredential={showCredentials}
                         pendingBinding={pendingByNode.get(node.id) ?? null}
                         canWrite={canWrite}
-                        canDelete={canDelete}
                         onEdit={setEditing}
                         onAssign={setAssigning}
-                        onDelete={setDeleting}
                       />
                     ))}
                   </tbody>
@@ -183,14 +164,7 @@ export default function NodesPage() {
       <RegisterNodeDrawer open={registerOpen} onClose={() => setRegisterOpen(false)} onRegistered={refreshAll} />
       <EditNodeDrawer node={editing} onClose={() => setEditing(null)} onSaved={refreshAll} />
       <AssignRoleDrawer node={assigning} onClose={() => setAssigning(null)} onSaved={refreshAll} />
-      <ConfirmDialog
-        open={!!deleting}
-        title="Delete node"
-        message={deleting ? `Delete "${deleting.name}"? This permanently removes it and all associated data.` : ''}
-        onConfirm={() => void confirmDelete()}
-        onCancel={() => setDeleting(null)}
-        loading={deleteBusy}
-      />
+      {canDelete && list.length ? <NodeDangerOperations nodes={list} onUnenrolled={refreshAll} /> : null}
     </div>
   );
 }
@@ -223,7 +197,7 @@ function TailscaleBadge({ tailscale }: { tailscale: Tailscale }) {
   return <Badge tone={tailscale.requiresRenewal ? 'warning' : 'success'}>{tailscale.daysRemaining}d</Badge>;
 }
 
-function NodeTableRow({ node, health, updates, tailscale, showCredential, pendingBinding, canWrite, canDelete, onEdit, onAssign, onDelete }: {
+function NodeTableRow({ node, health, updates, tailscale, showCredential, pendingBinding, canWrite, onEdit, onAssign }: {
   node: NodeRow;
   health: NodeRow['health'];
   updates: Updates;
@@ -231,10 +205,8 @@ function NodeTableRow({ node, health, updates, tailscale, showCredential, pendin
   showCredential: boolean;
   pendingBinding: PendingBinding | null;
   canWrite: boolean;
-  canDelete: boolean;
   onEdit: (node: NodeRow) => void;
   onAssign: (node: NodeRow) => void;
-  onDelete: (node: NodeRow) => void;
 }) {
   const failure = node.status === 'DEGRADED' || node.agent?.status === 'ERROR' ? nodeError(node.metadata) : null;
   const disk = worstPersistentDisk(health?.disks);
@@ -294,12 +266,9 @@ function NodeTableRow({ node, health, updates, tailscale, showCredential, pendin
       <td><UpdatesBadge updates={updates} /></td>
       <td title={tailscale?.keyExpiry ? `Expires ${tailscale.keyExpiry}` : undefined}><TailscaleBadge tailscale={tailscale} /></td>
       <td className="num whitespace-nowrap text-text-muted">{relativeTime(node.lastHeartbeatAt)}</td>
-      {canWrite || canDelete ? (
+      {canWrite ? (
         <td>
-          <div className="flex gap-1">
-            {canWrite ? <IconButton label={`Edit ${node.name}`} icon={<Pencil className="size-4" />} onClick={() => onEdit(node)} /> : null}
-            {canDelete ? <IconButton label={`Delete ${node.name}`} variant="danger" icon={<Trash2 className="size-4" />} onClick={() => onDelete(node)} /> : null}
-          </div>
+          <IconButton label={`Edit ${node.name}`} icon={<Pencil className="size-4" />} onClick={() => onEdit(node)} />
         </td>
       ) : null}
     </tr>

@@ -1,9 +1,8 @@
 import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { AlertCircle, ArrowLeft, ExternalLink, Loader2, Pencil, Server, ShieldCheck, TerminalSquare, Trash2 } from 'lucide-react';
-import { deleteNodeResponseSchema, enableSystemUpdatesResponseSchema, hermesInstallationsResponseSchema, nodeDetailResponseSchema, nodeForecastResponseSchema, nodeGpuResponseSchema, nodeHealthResponseSchema, roleApplicationListResponseSchema } from '@contracts/magnus/browser';
+import { AlertCircle, ArrowLeft, ExternalLink, Loader2, Pencil, Server, ShieldCheck, TerminalSquare } from 'lucide-react';
+import { enableSystemUpdatesResponseSchema, hermesInstallationsResponseSchema, nodeDetailResponseSchema, nodeForecastResponseSchema, nodeGpuResponseSchema, nodeHealthResponseSchema, roleApplicationListResponseSchema } from '@contracts/magnus/browser';
 import { Badge, Button, ConfirmDialog, EmptyState, PageHeader, Skeleton, StatusDot, statusTone, LoadingRows, ResourceError, buttonClass } from '@ui';
 import { formatTime } from '@lib/format';
-import { useToast } from '../../../../../components/toast';
 import { magnus, segment } from '../../../api/client';
 import { errorMessage, MagnusApiError } from '../../../api/errors';
 import { useMagnusResource } from '../../../api/use-resource';
@@ -11,6 +10,7 @@ import { FxPanel, Gauge, PageItem } from '../../../effects';
 import Link, { useParams, useRouter } from '../../../navigation';
 import { ADMIN_ONLY, useMagnusSession, WRITE_ROLES } from '../../../session';
 import { NodeCredentialCard } from '../node-credentials/node-credential';
+import { NodeDangerOperations } from '../nodes/danger-operations';
 import { AssignRoleDrawer, EditNodeDrawer } from '../nodes/node-actions';
 import { nodeError, parseDisks, parseTags } from '../nodes/nodes-api';
 import type { AskRequest } from './ask';
@@ -50,7 +50,6 @@ function Banner({ tone, children }: { tone: 'info' | 'danger'; children: ReactNo
 export default function NodeDetailPage() {
   const { nodeId = '' } = useParams<{ nodeId: string }>();
   const router = useRouter();
-  const toast = useToast();
   const { can, hermes, terminal } = useMagnusSession();
   const canWrite = can(WRITE_ROLES);
   const canDelete = can(ADMIN_ONLY);
@@ -124,15 +123,6 @@ export default function NodeDetailPage() {
   ].filter(({ resource }) => resource.error);
   const fxTone = online ? 'accent' : node.status === 'OFFLINE' ? 'danger' : 'warning';
 
-  async function confirmDelete() {
-    try {
-      await magnus.delete(path, deleteNodeResponseSchema);
-      toast.success(`${node?.name} deleted`);
-      router.push('/nodes');
-    } catch (error) {
-      toast.error('The node could not be deleted', errorMessage(error));
-    }
-  }
   async function enableUpdates() {
     setEnabling(true);
     setUpdatesError(null);
@@ -181,9 +171,6 @@ export default function NodeDetailPage() {
                   <UpgradeReadinessBadge readiness={node.upgradeReadiness} />
                   {terminal ? <Button size="sm" icon={<TerminalSquare className="size-4" />} onClick={() => setTerminalOpen(true)}>Terminal</Button> : null}
                   {canWrite ? <Button size="sm" icon={<Pencil className="size-4" />} onClick={() => setEditing(true)}>Edit</Button> : null}
-                  {canDelete ? (
-                    <Button size="sm" variant="danger" icon={<Trash2 className="size-4" />} onClick={() => setPending({ title: 'Delete node', message: `Delete "${node.name}"? This permanently removes it and all associated data.`, label: 'Delete', action: confirmDelete })}>Delete</Button>
-                  ) : null}
                 </>
               }
             />
@@ -269,6 +256,7 @@ export default function NodeDetailPage() {
         </div>
       </PageItem>
       {applicationsResource.data?.data.length ? <PageItem><RoleApplicationsCard applications={applicationsResource.data.data} /></PageItem> : null}
+      {canDelete ? <NodeDangerOperations key={node.id} node={node} onUnenrolled={() => router.push('/nodes')} /> : null}
 
       {terminal && terminalOpen ? <Suspense fallback={null}><TerminalPanel key={node.id} nodeId={node.id} nodeName={node.name} onClose={() => setTerminalOpen(false)} /></Suspense> : null}
       <SkillsDrawer open={skillsOpen} nodeName={node.name} skills={skills} onClose={() => setSkillsOpen(false)} />

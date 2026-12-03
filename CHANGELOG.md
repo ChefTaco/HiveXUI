@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.21.1] - 2026-12-02
+
+- Unenroll nodes from Danger Operations on the fleet list or node details. Magnus administrators confirm the hostname before removing a node.
+
 ## [0.21.0] - 2026-12-02
 
 - Review a canary target and its portable definition before applying a project experiment. Inspect time, token and defect totals, blind human grades, reviewer findings and source dispositions in Studio.
