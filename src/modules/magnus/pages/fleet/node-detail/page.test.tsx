@@ -60,7 +60,7 @@ afterEach(() => {
 describe('terminal controls on node detail', () => {
   it('are hidden unless the session has the terminal capability', async () => {
     const { mounted } = await load('ADMIN', false);
-    expect(button('Delete')).toBeDefined();
+    expect(button('Unenroll node')).toBeDefined();
     expect(button('Terminal')).toBeUndefined();
     await mounted.unmount();
   });
