@@ -73,6 +73,10 @@
   a field Magnus publishes is refused as a contract error. The contract also gains the Lucent
   operator action shapes and the variation and evaluation fields of the Ardent preview action;
   nothing in the UI reads those from it yet.
+- `@hivemagnus/hive-common` moves from 0.11.1 to 0.12.1, as in every product of this round. The
+  UI bundles only its browser modules (errors, contracts, execution references, retry, SSE and
+  artifact renditions), which are the same in both versions; the Oathweave verifier that 0.12.1
+  bounds runs in the products' servers, not in the UI. No behaviour change.
 
 ## [0.21.1] - 2026-12-02
 
