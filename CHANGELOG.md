@@ -25,6 +25,12 @@
   readers, and forget it at sign-out. A Registry that still includes the checklist in its
   anonymous answer works as before, with no extra request. Nothing before sign-in reads the
   checklist.
+- The image sends a stricter Content-Security-Policy (`object-src 'none'; frame-src 'none';
+  worker-src 'self'`: no plugin content, no frames, only its own PDF worker), adds
+  `Cross-Origin-Opener-Policy: same-origin` and a `Permissions-Policy` that leaves only clipboard
+  writes and passkeys on, and no longer names the nginx version in the `Server` header or on error
+  pages. The release workflow now checks these headers on live answers from the candidate image
+  before it publishes (`scripts/check-served-headers.sh`).
 - A request to Oathweave that gets no answer fails after 30 seconds instead of waiting forever. At
   start-up that shows **The identity service is unreachable** with **Retry**, as any other outage
   does.
