@@ -3,12 +3,12 @@
   "product": "magnus-browser",
   "version": 1,
   "repository": "https://github.com/ChefTaco/magnus",
-  "revision": "431eb9008ff444e9232d347c1f383c86badbddf0",
+  "revision": "6e4801bcbf20644ffba4dd0717b5ec2e5b778dfe",
   "files": [
     {
       "path": "browser.ts",
       "source": "packages/contracts/src/browser.ts",
-      "sha256": "bd176466de66de3d45a6fe9fb0abf6e5f3bdf86def3fdd27c1e196ef49a8df73"
+      "sha256": "0007c4ada38b1df6fcd53cb254b71b5b797fc6ee0f8a256beeaf5a4197818a14"
     }
   ]
 }

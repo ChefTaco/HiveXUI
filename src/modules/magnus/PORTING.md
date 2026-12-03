@@ -43,9 +43,9 @@ its provenance entry records that revision.
 `/orchestra/skill-captures` (`pages/agents/skill-captures/`) is not a port: the old console had no such page. An
 administrator reviews the skills a Hermes agent captured on one host and approves or rejects them for the others
 (Magnus `docs/HERMES_REGISTRY.md`). It uses the four Hermes registry routes that Magnus's `docs/console-api.md` lists
-as `browser`; every other registry route stays `machine` and is not offered. The vendored contract does not hold these
-routes yet, so their shapes are in the page's `schemas.ts`. When `contracts/magnus` is next imported from a Magnus
-revision that publishes them, import them from `@contracts/magnus/browser` and delete that file.
+as `browser`; every other registry route stays `machine` and is not offered. Their shapes come from
+`@contracts/magnus/browser`, which holds the four routes since the contract was imported from Magnus `6e4801b`
+(Magnus `main`, five commits after the 4.4.1 tag; no tagged Magnus release holds them yet).
 
 ## The recipe
 

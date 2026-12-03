@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## [0.22.0] - 2026-12-03
+
 ### Added
 
 - Review captured Hermes skills in the UI. A skill a Hermes agent writes or changes on one host is
@@ -63,6 +65,14 @@
   does.
 - The Cockpit link on node details opens only a valid IP address (IPv6 with or without brackets) or DNS name, and its text names the host it opens, as in "Open Cockpit (node-1.example.com)". Any other node address shows "Not available".
 
+### Changed
+
+- The vendored Magnus browser contract moves from Magnus 4.1.0 to Magnus `main` at `6e4801b` (five
+  commits after the 4.4.1 tag), which publishes the four captured-skill review routes. The review
+  page reads their shapes from the contract instead of its own copy, so a revision read that lacks
+  a field Magnus publishes is refused as a contract error. The contract also gains the Lucent
+  operator action shapes and the variation and evaluation fields of the Ardent preview action;
+  nothing in the UI reads those from it yet.
 
 ## [0.21.1] - 2026-12-02
 
