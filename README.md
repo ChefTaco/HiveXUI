@@ -156,6 +156,16 @@ A read that was refused is repeated once; a refused change is not replayed, and 
 submit it again. Cancelling **Verify your identity** ends Oathweave's ticket
 (`POST /oauth/authorize/cancel`), leaves the action undone and shows a dismissible notice.
 
+### Sign-out
+
+**Sign out** ends the ChatterMost cookie session, then the Oathweave session
+(`POST /browser/logout`), then asks Oathweave whether a session is left (`GET /browser/session`).
+The sign-in form appears, and the console's other tabs sign out, only after Oathweave answers that
+there is none. A sign-out that is refused, gets no answer within 10 seconds or leaves a session
+keeps the console open with **Sign-out failed. You are still signed in on this browser.** and
+**Try signing out again**. Local mode does the same against Cindertrace. Every request to Oathweave
+has a deadline (30 seconds), so a hung identity service reads as an outage, not as a spinner.
+
 ### Cindertrace sign-in (local mode and recovery)
 
 Cindertrace's API has its own sign-in (`/api/v1/auth/local/*`, an HttpOnly `cindertrace_session`

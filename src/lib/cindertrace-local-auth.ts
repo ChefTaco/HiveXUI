@@ -55,9 +55,19 @@ export const cindertraceLocalAuth = {
   async me(): Promise<{ user: AdminUser }> {
     return { user: localUser(localBrowserProfileSchema.parse(await send('session', {}, 'Sign in to continue'))) };
   },
+  /** Resolves only when Cindertrace confirms the session is over; otherwise the person is still signed in. */
   async logout(): Promise<{ ok: boolean }> {
     try {
       await send('logout', { method: 'POST' }, 'Sign-out failed');
+      // The answer alone is not proof. A sign-in form after this must mean the session is gone.
+      const active = await send('session', {}, 'Sign in to continue').then(
+        () => true,
+        (error: unknown) => {
+          if (error instanceof HiveApiError && error.status === 401) return false;
+          throw error;
+        },
+      );
+      if (active) throw new Error('Cindertrace answered the sign-out but still has a session for this browser.');
       return { ok: true };
     } finally {
       clearAccess();

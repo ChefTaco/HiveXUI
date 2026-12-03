@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+### Security
+
+- Sign-out shows the sign-in form only after the identity service confirms the session is over.
+  When Oathweave (or Cindertrace, in local mode) refuses the sign-out, does not answer within 10
+  seconds, or still reports a session afterwards, the console stays open and shows **Sign-out
+  failed. You are still signed in on this browser.** with the reason and **Try signing out again**.
+  Before, the sign-in form appeared anyway and a reload opened the console again. The console's
+  other tabs now follow only a sign-out that succeeded.
+- A request to Oathweave that gets no answer fails after 30 seconds instead of waiting forever. At
+  start-up that shows **The identity service is unreachable** with **Retry**, as any other outage
+  does.
+
 ## [0.21.1] - 2026-12-02
 
 - Unenroll nodes from Danger Operations on the fleet list or node details. Magnus administrators confirm the hostname before removing a node.

@@ -126,12 +126,35 @@ describe('Cindertrace local sign-in', () => {
     await expect(second.api.adminApi.me()).rejects.toThrow();
   });
 
-  it('signs out through Cindertrace', async () => {
-    serve(local, { '/api/cindertrace/auth/local/logout': () => Response.json({ ok: true }) });
+  it('signs out through Cindertrace, and confirms the session is gone', async () => {
+    serve(local, {
+      '/api/cindertrace/auth/local/logout': () => Response.json({ ok: true }),
+      '/api/cindertrace/auth/local/session': () => Response.json({ error: 'unauthorized' }, { status: 401 }),
+    });
     const { runtime, api } = await fresh();
     await runtime.initializeRuntime();
     await expect(api.adminApi.logout()).resolves.toEqual({ ok: true });
-    expect(calls.some((call) => call.url === '/api/cindertrace/auth/local/logout' && call.init.method === 'POST')).toBe(true);
+    expect(calls.map((call) => `${call.init.method ?? 'GET'} ${call.url}`).slice(-2)).toEqual([
+      'POST /api/cindertrace/auth/local/logout',
+      'GET /api/cindertrace/auth/local/session',
+    ]);
+  });
+
+  it('reports a sign-out as failed while Cindertrace still has the session', async () => {
+    serve(local, {
+      '/api/cindertrace/auth/local/logout': () => Response.json({ ok: true }),
+      '/api/cindertrace/auth/local/session': () => Response.json({ username: 'admin', userId: 'local-admin', role: 'ADMIN', provider: 'local' }),
+    });
+    const { runtime, api } = await fresh();
+    await runtime.initializeRuntime();
+    await expect(api.adminApi.logout()).rejects.toThrow('still has a session for this browser');
+  });
+
+  it('reports a sign-out as failed when Cindertrace refuses it', async () => {
+    serve(local, { '/api/cindertrace/auth/local/logout': () => Response.json({ error: 'storage unavailable' }, { status: 503 }) });
+    const { runtime, api } = await fresh();
+    await runtime.initializeRuntime();
+    await expect(api.adminApi.logout()).rejects.toMatchObject({ status: 503 });
   });
 });
 

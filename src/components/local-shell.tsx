@@ -1,5 +1,4 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { adminApi } from '../lib/api';
 import { cn } from '../lib/cn';
 import { initials } from '../lib/format';
 import { CINDERTRACE_PAGES, SECURITY_PREFIX, matchSubroute, navigateTo, underPrefix } from '../lib/routes';
@@ -7,6 +6,7 @@ import { chooseLocalSignIn, localSignInOffered } from '../lib/runtime';
 import type { AdminUser } from '../lib/types';
 import { Icon, HiveSigil } from './icons';
 import { SkipLink } from './skip-link';
+import { SignOutFailed, useSignOut } from './sign-out';
 import { ThemeMenu } from './theme-menu';
 import { useDocumentTitle } from '../lib/document-title';
 import { useNavigationDrawer } from '../lib/nav-drawer';
@@ -44,13 +44,8 @@ export function LocalShell({ user, onLogout }: { user: AdminUser | null; onLogou
   const page = matchSubroute(SECURITY_PREFIX, CINDERTRACE_PAGES, pathname.replace(/\/+$/, ''))?.page;
   useDocumentTitle(page?.path ? `${page.title} · Cindertrace` : 'Cindertrace');
 
-  async function signOut() {
-    try {
-      await adminApi.logout();
-    } finally {
-      onLogout();
-    }
-  }
+  // The sign-in form follows only a confirmed sign-out; a failed one stays here and says so.
+  const { signOut, failure: signOutFailure, busy: signingOut } = useSignOut(onLogout);
 
   return (
     <div className="app-shell">
@@ -91,7 +86,7 @@ export function LocalShell({ user, onLogout }: { user: AdminUser | null; onLogou
               <span>{user?.roles?.join(', ') || 'Signed in'}</span>
             </div>
           </div>
-          <button type="button" className="topbar-icon" aria-label="Sign out" title="Sign out" onClick={() => void signOut()}>
+          <button type="button" className="topbar-icon" aria-label="Sign out" title="Sign out" disabled={signingOut} onClick={() => void signOut()}>
             <Icon.Logout aria-hidden="true" />
           </button>
         </div>
@@ -114,10 +109,11 @@ export function LocalShell({ user, onLogout }: { user: AdminUser | null; onLogou
           </div>
         </header>
         <div className="content">
+          {signOutFailure ? <SignOutFailed detail={signOutFailure} busy={signingOut} onRetry={() => void signOut()} /> : null}
           {recovery ? (
             <div className="warning-banner" role="note">
               <span>Recovery sign-in: only Cindertrace is available with this session.</span>{' '}
-              <Button variant="ghost" size="sm" onClick={() => void signOut().finally(() => chooseLocalSignIn(false))}>
+              <Button variant="ghost" size="sm" disabled={signingOut} onClick={() => void signOut().then((ended) => { if (ended) chooseLocalSignIn(false); })}>
                 Return to Oathweave sign-in
               </Button>
             </div>

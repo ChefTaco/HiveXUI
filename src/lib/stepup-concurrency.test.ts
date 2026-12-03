@@ -12,14 +12,14 @@ let unsubscribe:(()=>void)|undefined;
 afterEach(()=>{unsubscribe?.();unsubscribe=undefined;clearAccess();setAccessProvider(undefined);setStepUpProvider(undefined)});
 function deferred<T>(){let resolve!:(value:T)=>void;const promise=new Promise<T>(done=>{resolve=done});return{promise,resolve}}
 async function fixture(options:{holdConsent?:boolean;holdToken?:boolean}={}){
- let verified=false,consentSent=false,tokenHeld=false,count=0;const challenges:string[]=[],proofs:string[]=[];
+ let verified=false,consentSent=false,tokenHeld=false,signedOut=false,count=0;const challenges:string[]=[],proofs:string[]=[];
  const consent=deferred<Response>(),token=deferred<Response>(),verification=deferred<Response>();
  const codes=new Map<string,{clientId:string;nonce:string}>();
  const send=vi.fn<typeof fetch>().mockImplementation(async(input,init)=>{
   const path=String(input),body=JSON.parse(String(init?.body??'{}')) as Record<string,string>;
   if(path.endsWith('/oauth/jwks'))return Response.json({keys:[{...await exportJWK(keys.publicKey),kid:'fixture'}]});
-  if(path.endsWith('/browser/logout'))return Response.json({ok:true});
-  if(path.endsWith('/browser/session'))return Response.json({principal:{sub:'fixture-user',username:'admin',roles:[],permissions:[]}});
+  if(path.endsWith('/browser/logout')){signedOut=true;return Response.json({ok:true});}
+  if(path.endsWith('/browser/session'))return signedOut?Response.json({error:'LOGIN_REQUIRED'},{status:401}):Response.json({principal:{sub:'fixture-user',username:'admin',roles:[],permissions:[]}});
   // Emberpath's step-up: a server nonce first, then the ID token.
   if(path==='/api/emberpath/auth/step-up/challenge'){challenges.push('server-nonce-'+'x'.repeat(24)+challenges.length);return Response.json({nonce:challenges.at(-1),startedAt:new Date().toISOString(),expiresIn:600,maxAgeSeconds:300,audiences:['hivexui-emberpath']})}
   if(path==='/api/emberpath/auth/step-up'){proofs.push(body.idToken!);return Response.json({ok:true,authTime:new Date().toISOString(),recentUntil:new Date().toISOString()})}

@@ -101,6 +101,18 @@ const PRODUCT_STEP_UP: Partial<Record<Product, { challenge: string; proof: strin
 };
 /** Seconds of clock difference between this browser and the identity provider that are tolerated. */
 const AUTH_TIME_TOLERANCE_SEC = 30;
+/** How long a request to Oathweave may wait for its answer before it fails instead of hanging. */
+export const IDENTITY_TIMEOUT_MS = 30_000;
+/** Sign-out and its session check answer at once or not at all, so they wait less. */
+export const SIGN_OUT_TIMEOUT_MS = 10_000;
+
+/** Oathweave answered the sign-out, but still has a session for this browser. */
+export class SignOutIncomplete extends Error {
+  override name = 'SignOutIncomplete';
+  constructor() {
+    super('Oathweave answered the sign-out but still has a session for this browser.');
+  }
+}
 
 export interface BrowserIdentityConfig {
   issuer: string;
@@ -159,6 +171,7 @@ export function createBrowserAuth(
   async function json(
     path: string,
     body?: object,
+    options: { timeoutMs?: number; quiet?: boolean } = {},
   ): Promise<Record<string, unknown>> {
     const schema = (
       {
@@ -178,20 +191,42 @@ export function createBrowserAuth(
     )[path];
     if (body && schema) body = schema.parse(body) as object;
     const requestId = createRequestId();
-    const response = await request(config.apiPrefix + path, {
-      method: body ? 'POST' : 'GET',
-      credentials: 'include',
-      redirect: 'error',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Oathweave-Browser': 'true',
-        [REQUEST_ID_HEADER]: requestId,
-      },
-      ...(body ? { body: JSON.stringify(body) } : {}),
-    });
-    rememberSentRequestId(response, requestId);
-    // A gateway error page or an empty answer is not JSON. Report the status, not a parser error.
-    const result: unknown = await response.json().catch(() => undefined);
+    // A hung identity service fails here instead of leaving sign-in, sign-out or a session check
+    // waiting forever. The deadline covers the answer's body too: these answers are small.
+    const timeoutMs = options.timeoutMs ?? IDENTITY_TIMEOUT_MS;
+    const deadline = new AbortController();
+    let expired = false;
+    const timer = setTimeout(() => {
+      expired = true;
+      deadline.abort();
+    }, timeoutMs);
+    const timedOut = () =>
+      new HiveApiError(504, `Oathweave did not answer within ${Math.round(timeoutMs / 1000)} seconds. Try again in a moment.`, { requestId });
+    let response: Response;
+    let result: unknown;
+    try {
+      response = await request(config.apiPrefix + path, {
+        method: body ? 'POST' : 'GET',
+        credentials: 'include',
+        redirect: 'error',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Oathweave-Browser': 'true',
+          [REQUEST_ID_HEADER]: requestId,
+        },
+        signal: deadline.signal,
+        ...(body ? { body: JSON.stringify(body) } : {}),
+      });
+      rememberSentRequestId(response, requestId);
+      // A gateway error page or an empty answer is not JSON. Report the status, not a parser error.
+      result = await response.json().catch(() => undefined);
+    } catch (error) {
+      if (expired) throw timedOut();
+      throw error;
+    } finally {
+      clearTimeout(timer);
+    }
+    if (expired) throw timedOut();
     if (!result || typeof result !== 'object' || Array.isArray(result)) {
       if (!response.ok)
         throw new HiveApiError(
@@ -212,7 +247,7 @@ export function createBrowserAuth(
     // Oathweave no longer knows this browser session: every page returns to sign-in, not just this one.
     // A request for a new sign-in (prompt=login, max_age) is not the end of the session.
     const freshSignIn = 'error' in result && result.error === 'LOGIN_REQUIRED' && 'reason' in result && result.reason !== 'no_session';
-    if (response.status === 401 && (path === '/browser/session' || (path === '/oauth/authorize' && !freshSignIn))) sessionEnded('expired');
+    if (!options.quiet && response.status === 401 && (path === '/browser/session' || (path === '/oauth/authorize' && !freshSignIn))) sessionEnded('expired');
     if (!response.ok)
       throw new IdentityApiError(
         response.status,
@@ -675,10 +710,30 @@ export function createBrowserAuth(
     declined.clear();
     cancelIdentityPrompts();
   }
+  /**
+   * Whether Oathweave still has a session for this browser. Unlike `me`, its refusal ends nothing
+   * here: the refusal is the answer.
+   */
+  async function sessionActive(): Promise<boolean> {
+    try {
+      await json('/browser/session', undefined, { quiet: true, timeoutMs: SIGN_OUT_TIMEOUT_MS });
+      return true;
+    } catch (error) {
+      if (error instanceof HiveApiError && error.status === 401) return false;
+      throw error;
+    }
+  }
+  /**
+   * Ends the Oathweave session. It resolves only when Oathweave confirms there is no session left:
+   * a refused, failed or unanswered sign-out rejects, and the person is still signed in. The tokens
+   * in memory are dropped either way; a session that remains issues new ones.
+   */
   async function logout() {
     invalidate();
     try {
-      BrowserOkResponseSchema.parse(await json('/browser/logout', {}));
+      BrowserOkResponseSchema.parse(await json('/browser/logout', {}, { timeoutMs: SIGN_OUT_TIMEOUT_MS }));
+      // The answer alone is not proof. A sign-in form after this must mean the session is gone.
+      if (await sessionActive()) throw new SignOutIncomplete();
     } finally {
       invalidate();
     }

@@ -88,22 +88,21 @@ export const adminApi = {
     if (identity) return identity.login(username, password);
     return signInUnavailable();
   },
+  /**
+   * Resolves only once the identity service confirms the session is over. A sign-out that failed
+   * or got no answer rejects: the person is still signed in, here and in every other tab.
+   */
   async logout() {
-    // The console's other tabs sign out with this one, whether or not the service answers.
-    try {
-      if (localSignIn()) return await cindertraceLocalAuth.logout();
-      const identity = browserIdentity();
-      if (identity) {
-        // Before the identity sign-out, which forgets that a chat session exists.
-        await endChatSession();
-        await identity.logout();
-        return { ok: true };
-      }
-      clearAccess();
-      return { ok: true };
-    } finally {
-      announceSignOut();
-    }
+    const identity = browserIdentity();
+    if (localSignIn()) await cindertraceLocalAuth.logout();
+    else if (identity) {
+      // Before the identity sign-out, which forgets that a chat session exists.
+      await endChatSession();
+      await identity.logout();
+    } else clearAccess();
+    // The console's other tabs follow a sign-out that happened, never one that failed.
+    announceSignOut();
+    return { ok: true };
   },
   me() {
     if (localSignIn()) return cindertraceLocalAuth.me();

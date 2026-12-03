@@ -56,6 +56,7 @@ import { AuthLimitsStrip } from './components/auth-limits-strip';
 import { Breadcrumb } from './components/breadcrumb';
 import { SidebarNav } from './components/sidebar-nav';
 import { SetupNudge } from './components/setup-nudge';
+import { SignOutFailed, useSignOut } from './components/sign-out';
 import { ThemeMenu } from './components/theme-menu';
 import { initials } from './lib/format';
 import { RelativeTime } from './components/relative-time';
@@ -816,13 +817,8 @@ function Shell({
     keys: data.clientKeys.length,
   };
 
-  async function handleLogout() {
-    try {
-      await adminApi.logout();
-    } finally {
-      onLogout();
-    }
-  }
+  // The sign-in form follows only a confirmed sign-out; a failed one stays here and says so.
+  const { signOut, failure: signOutFailure, busy: signingOut } = useSignOut(onLogout);
 
   /** Follows an address from the route table, such as a search result. */
   function openAddress(href: string) {
@@ -909,7 +905,7 @@ function Shell({
                 <span>{user?.roles?.join(', ') || 'Signed in'}</span>
               </div>
             </div>
-            <button type="button" className="topbar-icon" aria-label="Sign out" title="Sign out" onClick={handleLogout}>
+            <button type="button" className="topbar-icon" aria-label="Sign out" title="Sign out" disabled={signingOut} onClick={() => void signOut()}>
               <Icon.Logout aria-hidden="true" />
             </button>
           </div>
@@ -981,6 +977,7 @@ function Shell({
           </header>
 
           <div className="content">
+            {signOutFailure ? <SignOutFailed detail={signOutFailure} busy={signingOut} onRetry={() => void signOut()} /> : null}
             {loading && storePage ? (
               <div className="center-load">
                 <span className="spinner spinner--lg" />
