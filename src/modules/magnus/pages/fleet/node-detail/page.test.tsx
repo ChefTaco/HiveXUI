@@ -30,15 +30,21 @@ const NODE = {
   agent: { id: 'agent-1', nodeId: 'node-1', version: '1.1.1', status: 'RUNNING', pid: 1, startedAt: AT, lastCheckIn: AT, capabilities: '{}' },
 };
 
-function api(role: string, terminal: boolean) {
+const HEALTH = {
+  id: 'health-1', nodeId: 'node-1', timestamp: AT, cpuUsagePercent: 1, cpuCores: 4, cpuLoadAverage: '[]', memoryTotalBytes: 2048, memoryUsedBytes: 1024, memoryPercent: 50,
+  swapTotalBytes: 0, swapUsedBytes: 0, disks: '[]', network: '{}', services: '[]', wazuh: '{}', systemUpdates: '{}', cockpitAvailable: true, source: 'agent',
+};
+
+function api(role: string, terminal: boolean, node: Partial<typeof NODE> = {}, health?: typeof HEALTH) {
   return stubApi(({ method, path }: RecordedRequest) => {
     if (path === '/console/session') return { success: true, data: { userId: 'alice', role, capabilities: { hermes: false, terminal, agentVersion: '1.1.1', magnusVersion: '1.1.1', securityConsoleUrl: null } } };
-    if (method === 'GET' && path === '/nodes/node-1') return { success: true, data: NODE };
+    if (method === 'GET' && path === '/nodes/node-1') return { success: true, data: { ...NODE, ...node } };
+    if (method === 'GET' && path === '/nodes/node-1/health' && health) return { success: true, data: health };
     return undefined;
   });
 }
-async function load(role: string, terminal: boolean) {
-  const stub = api(role, terminal);
+async function load(role: string, terminal: boolean, node: Partial<typeof NODE> = {}, health?: typeof HEALTH) {
+  const stub = api(role, terminal, node, health);
   vi.stubGlobal('fetch', stub.request);
   await sessionStore.load();
   const mounted = await mount(<NodeDetailPage />, { nodeId: 'node-1' });
@@ -81,5 +87,39 @@ describe('terminal controls on node detail', () => {
     await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')?.getAttribute('aria-label')).toBe('Terminal on node one'), { timeout: 5000 });
     await mounted.unmount();
     expect(stub.mutations().filter((request) => !request.path.startsWith('/terminal/'))).toEqual([]);
+  });
+});
+
+describe('the Cockpit link on node detail', () => {
+  const cockpitRow = () => [...document.querySelectorAll('dt')].find((item) => item.textContent === 'Cockpit')?.nextElementSibling;
+  const cockpitLinks = () => [...document.querySelectorAll('a')].filter((item) => (item.getAttribute('href') ?? '').includes('9090') || /cockpit/i.test(item.textContent ?? ''));
+
+  it('names the host it opens', async () => {
+    const { mounted } = await load('VIEWER', false, {}, HEALTH);
+    const link = cockpitRow()?.querySelector('a');
+    expect(link?.getAttribute('href')).toBe('https://192.0.2.10:9090/');
+    expect(link?.textContent).toBe('Open Cockpit (192.0.2.10)');
+    expect(link?.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(link?.getAttribute('target')).toBe('_blank');
+    await mounted.unmount();
+  });
+  it('names an IPv6 host in brackets', async () => {
+    const { mounted } = await load('VIEWER', false, { ipAddress: '2001:DB8:0:0:0:0:0:10' }, HEALTH);
+    const link = cockpitRow()?.querySelector('a');
+    expect(link?.getAttribute('href')).toBe('https://[2001:db8::10]:9090/');
+    expect(link?.textContent).toBe('Open Cockpit ([2001:db8::10])');
+    await mounted.unmount();
+  });
+  it.each(['node-1.example.com/path', 'user@node-1.example.com', 'node-1.example.com:8443', 'node-1.example.com#frag', 'javascript:alert(1)', 'node 1.example.com', 'node_1.example.com', '%6eode-1.example.com', '192.0.2.010'])('is not offered for the address %j', async (ipAddress) => {
+    const { mounted } = await load('VIEWER', false, { ipAddress }, HEALTH);
+    expect(cockpitRow()?.textContent).toBe('Not available');
+    expect(cockpitLinks()).toEqual([]);
+    await mounted.unmount();
+  });
+  it('is not offered when the node reports no Cockpit', async () => {
+    const { mounted } = await load('VIEWER', false, {}, { ...HEALTH, cockpitAvailable: false });
+    expect(cockpitRow()?.textContent).toBe('Not available');
+    expect(cockpitLinks()).toEqual([]);
+    await mounted.unmount();
   });
 });
