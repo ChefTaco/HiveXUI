@@ -11,7 +11,7 @@ import {
   requestStepUp,
 } from './identity-prompts';
 import { authenticatePasskey, passkeysSupported } from './passkeys';
-import { sessionEnded } from './session-events';
+import { noteAccountChanged, sessionEnded } from './session-events';
 import { STEP_UP_CANCELLED_MESSAGE } from './step-up-notice';
 import {
   LoginRequestSchema,
@@ -107,6 +107,18 @@ export const IDENTITY_TIMEOUT_MS = 30_000;
 /** Sign-out and its session check answer at once or not at all, so they wait less. */
 export const SIGN_OUT_TIMEOUT_MS = 10_000;
 
+/**
+ * Oathweave's session in this browser now belongs to another account than the one the console
+ * shows: someone signed in as a different person in another tab. Nothing issued for that account
+ * is kept, and the console reloads, so what it shows and what it may do are one person's again.
+ */
+export class AccountChanged extends Error {
+  override name = 'AccountChanged';
+  constructor() {
+    super('Another account signed in to Oathweave in this browser. The console is reloading for that account.');
+  }
+}
+
 /** Oathweave answered the sign-out, but still has a session for this browser. */
 export class SignOutIncomplete extends Error {
   override name = 'SignOutIncomplete';
@@ -138,6 +150,11 @@ const random = () => encode(crypto.getRandomValues(new Uint8Array(32)));
 export function createBrowserAuth(
   config: BrowserIdentityConfig,
   request: typeof fetch = fetch,
+  /** What a change of account does after the tokens are dropped: the page starts again. */
+  reload: () => void = () => {
+    noteAccountChanged();
+    location.reload();
+  },
 ) {
   const issuerUrl = new URL(config.issuer);
   if (
@@ -153,6 +170,10 @@ export function createBrowserAuth(
   const expiry = new Map<Product, number>();
   const declined = new Set<Product>();
   let generation = 0;
+  // The account the console shows: Oathweave's `sub` from the session read at start-up or from a
+  // sign-in on this page. Every later session read and every ID token must name the same one.
+  let subject: string | undefined;
+  let reloading = false;
   let credentialEpoch = 0;
   let pendingStepUp: Promise<void> | undefined;
   // Becomes false once Oathweave says it does not accept a passkey alone (sign-in or step-up).
@@ -352,6 +373,8 @@ export function createBrowserAuth(
     if (identity.payload.at_hash !== encode(hash.slice(0, hash.length / 2)))
       throw new Error('Identity token does not bind this access token');
     if (started !== generation) throw new Error('Sign-in session ended');
+    // The token must be for the account the console shows, before it is kept or used.
+    sameAccount(identity.payload.sub);
     // An exchange that crossed verification may carry the previous auth_time.
     // Discard it rather than overwriting a newly refreshed resource credential.
     if (exchangedAt !== credentialEpoch) return false;
@@ -459,7 +482,28 @@ export function createBrowserAuth(
     }
     await operation;
   }
-  async function me(): Promise<{ user: AdminUser }> {
+  /**
+   * Holds every session read and ID token to one account. The first one seen is the account the
+   * console shows. A different one later means another account took over Oathweave's session in
+   * this browser: its tokens are refused, everything in memory is dropped and the page reloads.
+   */
+  function sameAccount(sub: unknown): void {
+    if (typeof sub !== 'string' || !sub) throw new Error('Invalid identity subject');
+    // Until the page has started again, nothing more is accepted for either account.
+    if (reloading) throw new AccountChanged();
+    if (subject === undefined) {
+      subject = sub;
+      return;
+    }
+    if (sub === subject) return;
+    reloading = true;
+    invalidate();
+    reload();
+    throw new AccountChanged();
+  }
+  const me = () => session(false);
+  /** `signedIn`: the person just signed in on this page, so the account read is the one to show. */
+  async function session(signedIn: boolean): Promise<{ user: AdminUser }> {
     const result = BrowserSessionResponseSchema.parse(await json('/browser/session'));
     const principal = result.principal;
     if (
@@ -485,6 +529,8 @@ export function createBrowserAuth(
             (value): value is string => typeof value === 'string',
           )
         : [];
+    if (signedIn) subject = principal.sub;
+    else sameAccount(principal.sub);
     return { user: { id: principal.sub, username, permissions, roles } };
   }
   async function login(username: string, password: string) {
@@ -498,11 +544,11 @@ export function createBrowserAuth(
             )
           : [],
       );
-    return { ...(await me()), ok: true };
+    return { ...(await session(true)), ok: true };
   }
   async function completeMfa(token: string, code: string) {
     BrowserLoginResponseSchema.parse(await json('/auth/mfa/challenge', { mfaToken: token, code }));
-    return { ...(await me()), ok: true };
+    return { ...(await session(true)), ok: true };
   }
   async function completePasskey(token: string) {
     const options = await json('/mfa/webauthn/authenticate-options', {
@@ -512,7 +558,7 @@ export function createBrowserAuth(
       PasskeyOptionsResponseSchema.parse(options).data,
     );
     BrowserLoginResponseSchema.parse(await json('/mfa/webauthn/authenticate', { mfaToken: token, response }));
-    return { ...(await me()), ok: true };
+    return { ...(await session(true)), ok: true };
   }
   /**
    * Passwordless sign-in with a discoverable passkey: the browser offers this site's passkeys and
@@ -532,7 +578,7 @@ export function createBrowserAuth(
     }
     const response = await authenticatePasskey(options.data);
     BrowserLoginResponseSchema.parse(await json('/mfa/webauthn/passwordless/authenticate', { ceremonyId: options.ceremonyId, response }));
-    return { ...(await me()), ok: true };
+    return { ...(await session(true)), ok: true };
   }
   /** Whether to offer a passkey alone: the browser supports it and Oathweave has not refused it. */
   function passkeySignInOffered(): boolean {
@@ -711,6 +757,7 @@ export function createBrowserAuth(
   }
   function invalidate() {
     generation++;
+    subject = undefined;
     portalApprovals.clear();
     pendingStepUp = undefined;
     verifying = undefined;
@@ -739,14 +786,19 @@ export function createBrowserAuth(
    * in memory are dropped either way; a session that remains issues new ones.
    */
   async function logout() {
+    const person = subject;
     invalidate();
     try {
       BrowserOkResponseSchema.parse(await json('/browser/logout', {}, { timeoutMs: SIGN_OUT_TIMEOUT_MS }));
       // The answer alone is not proof. A sign-in form after this must mean the session is gone.
       if (await sessionActive()) throw new SignOutIncomplete();
-    } finally {
+    } catch (error) {
       invalidate();
+      // Still signed in, and still as the account the console shows.
+      subject = person;
+      throw error;
     }
+    invalidate();
   }
   return {
     ensure,

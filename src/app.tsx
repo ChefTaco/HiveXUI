@@ -16,7 +16,7 @@ const InboxBell = lazy(() => import('./modules/inbox/bell'));
 import { ProductAccess } from './components/product-access';
 import { ViewBoundary } from './components/view-boundary';
 import { adminApi, ApiError, SecondFactorRequired } from './lib/api';
-import { onSessionEnded, signInServiceUnreachable, type SessionEnd } from './lib/session-events';
+import { onSessionEnded, signInServiceUnreachable, takeAccountChangedNote, type SessionEnd } from './lib/session-events';
 import { LoginRequired, MfaRequired, PasskeySignInUnavailable, PasswordExpired } from './lib/browser-auth';
 import { ConsoleSignInRefused, parsePortalAuthorization, requiresFreshSignIn, type PortalAuthorizationRequest } from './lib/authorization-portal';
 import {
@@ -737,6 +737,11 @@ function Shell({
     if (deepLink.url) history.replaceState(null, '', deepLink.url);
     if (deepLink.missing) toastRef.current.info(deepLink.missing, 'Showing the installation overview instead.');
   }, [deepLink]);
+  // The page reloaded because another account took over Oathweave's session in this browser.
+  useEffect(() => {
+    if (takeAccountChangedNote())
+      toastRef.current.info(`The console reloaded for ${user?.username ?? 'another account'}`, 'Another account signed in to Oathweave in this browser, so the console started again as that account.');
+  }, [user]);
   // Role and capabilities decide which Magnus entries show. The session and its contract stay in
   // the module's chunks, so this adds one dynamic import to the main chunk.
   useEffect(() => {

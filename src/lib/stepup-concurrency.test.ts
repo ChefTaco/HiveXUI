@@ -11,7 +11,7 @@ beforeAll(async()=>{keys=await generateKeyPair('RS256')});
 let unsubscribe:(()=>void)|undefined;
 afterEach(()=>{unsubscribe?.();unsubscribe=undefined;clearAccess();setAccessProvider(undefined);setStepUpProvider(undefined)});
 function deferred<T>(){let resolve!:(value:T)=>void;const promise=new Promise<T>(done=>{resolve=done});return{promise,resolve}}
-async function fixture(options:{holdConsent?:boolean;holdToken?:boolean}={}){
+async function fixture(options:{holdConsent?:boolean;holdToken?:boolean;verifiedSubject?:string}={}){
  let verified=false,consentSent=false,tokenHeld=false,signedOut=false,count=0;const challenges:string[]=[],proofs:string[]=[];
  const consent=deferred<Response>(),token=deferred<Response>(),verification=deferred<Response>();
  const codes=new Map<string,{clientId:string;nonce:string}>();
@@ -37,7 +37,7 @@ async function fixture(options:{holdConsent?:boolean;holdToken?:boolean}={}){
   if(path.endsWith('/oauth/token')){
    const issued=codes.get(body.code!)!;const access='obviously-fake-'+issued.clientId+(verified?'-verified':'-original');
    const hash=createHash('sha256').update(access).digest().subarray(0,16).toString('base64url');
-   const id=await new SignJWT({nonce:issued.nonce,at_hash:hash,auth_time:Math.floor(Date.now()/1000)}).setProtectedHeader({alg:'RS256',kid:'fixture'}).setSubject('fixture-user').setIssuer('https://identity.example.com').setAudience(issued.clientId).setIssuedAt().setExpirationTime('5m').sign(keys.privateKey);
+   const id=await new SignJWT({nonce:issued.nonce,at_hash:hash,auth_time:Math.floor(Date.now()/1000)}).setProtectedHeader({alg:'RS256',kid:'fixture'}).setSubject(verified&&options.verifiedSubject?options.verifiedSubject:'fixture-user').setIssuer('https://identity.example.com').setAudience(issued.clientId).setIssuedAt().setExpirationTime('5m').sign(keys.privateKey);
    const response=Response.json({access_token:access,id_token:id,token_type:'Bearer',expires_in:300});
    if(options.holdToken&&issued.clientId==='hivexui-oathweave'&&!tokenHeld){tokenHeld=true;return token.promise.then(()=>response)}return response;
   }
@@ -78,8 +78,8 @@ describe('same-session verification concurrency',()=>{
  });
  it('refuses an ID token for another person, without proving anything to Emberpath',async()=>{
   unsubscribe=subscribeIdentityPrompts(prompt=>{if(prompt?.kind==='step-up')prompt.resolve({password:'obviously-fake-password'})});
-  const run=await fixture();run.verification.resolve(Response.json({success:true}));
-  run.send.mockImplementationOnce(async()=>Response.json({principal:{sub:'someone-else',username:'other',roles:[],permissions:[]}}));
+  // Another account answered the forced sign-in: the ID token it produced names someone else.
+  const run=await fixture({verifiedSubject:'someone-else'});run.verification.resolve(Response.json({success:true}));
   await expect(run.auth.stepUp('emberpath')).rejects.toThrow('different account');expect(run.proofs).toHaveLength(0);
  });
  it('preserves explicit unrelated consent while a sensitive read refreshes its credentials',async()=>{

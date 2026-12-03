@@ -31,6 +31,11 @@
   writes and passkeys on, and no longer names the nginx version in the `Server` header or on error
   pages. The release workflow now checks these headers on live answers from the candidate image
   before it publishes (`scripts/check-served-headers.sh`).
+- The console holds itself to one account. When another account signs in to Oathweave in the
+  same browser (in another tab), the next session check or product token names that account: the
+  console keeps none of it, drops what it held and reloads, then says **The console reloaded for
+  <username>**. Before, the page kept showing the first account while new tokens were issued for
+  the second.
 - A request to Oathweave that gets no answer fails after 30 seconds instead of waiting forever. At
   start-up that shows **The identity service is unreachable** with **Retry**, as any other outage
   does.

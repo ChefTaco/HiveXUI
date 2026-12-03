@@ -83,6 +83,17 @@ describe('the end of a session', () => {
     other.close();
   });
 
+  it('says why the console reloaded after another account took over the browser session', async () => {
+    sessionStorage.setItem('hivexui.account-changed', '1');
+    const { App } = await import('./app');
+    view = await mount(<App />);
+    await until(() => document.querySelector('.app-shell'));
+    await until(() => document.body.textContent?.includes('The console reloaded for operator'));
+    expect(document.body.textContent).toContain('Another account signed in to Oathweave in this browser, so the console started again as that account.');
+    // Said once: the note does not outlive the page that read it.
+    expect(sessionStorage.getItem('hivexui.account-changed')).toBeNull();
+  });
+
   it('ignores a session end while already signed out', async () => {
     me.mockRejectedValue(Object.assign(new Error('Sign in to continue'), { status: 401 }));
     const { App } = await import('./app');
