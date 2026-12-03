@@ -5,7 +5,8 @@ const POLL_MS = 60_000;
 
 /**
  * Whether Oathweave says sign-in limits are relaxed for testing. The health route is public, so this
- * sends no credentials and must not go through apiFetch, which would wait for sign-in.
+ * sends no credentials and does not go through apiFetch, which could open a consent prompt for a
+ * background check. The console still asks only after sign-in (see AuthLimitsStrip).
  */
 export async function readAuthLimitsRelaxed(prefix: string, request: typeof fetch = fetch): Promise<boolean> {
   const response = await request(prefix + '/health/live', { credentials: 'omit', redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(5000) });

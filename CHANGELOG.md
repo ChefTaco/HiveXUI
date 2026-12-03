@@ -38,6 +38,10 @@
   the second.
 - API and identity answers are no longer stored in the browser's HTTP cache: every request the UI
   sends asks for `no-store` unless the caller chooses another cache mode for that request.
+- **Sign-in limits are relaxed for testing** shows only after sign-in. The sign-in form, the
+  sign-in portal and the **identity service is unreachable** screen no longer ask Oathweave for
+  the mode or show it, so a visitor who has not signed in is not told that sign-in attempts are
+  unlimited.
 - A request to Oathweave that gets no answer fails after 30 seconds instead of waiting forever. At
   start-up that shows **The identity service is unreachable** with **Retry**, as any other outage
   does.

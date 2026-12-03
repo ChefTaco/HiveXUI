@@ -192,7 +192,6 @@ function ConsoleApp() {
   if (auth === 'unauthed') {
     return (
       <>
-        <AuthLimitsStrip />
         <LoginScreen
           initialNotice={ended ? SESSION_END_NOTICE[ended] : ''}
           onSuccess={(loggedIn) => {
@@ -302,7 +301,7 @@ function AuthorizationPortal() {
     }
   }
   if (!error && identity && selection.request && phase === 'sign-in')
-    return <><AuthLimitsStrip /><LoginScreen authorization reauthentication={!!ticket} onCancel={() => void cancel()} onSuccess={() => setPhase('approve')} /></>;
+    return <LoginScreen authorization reauthentication={!!ticket} onCancel={() => void cancel()} onSuccess={() => setPhase('approve')} />;
   const message = error || (!identity ? 'Oathweave sign-in is not configured for this console.' : 'Checking your sign-in and application access…');
   return <><Background /><main className="login-shell"><section className="login-card" aria-labelledby="authorization-title">
     <HiveSigil className="login-sigil" />
@@ -321,7 +320,6 @@ function SignInUnavailable({ detail, onRetry, onSignIn }: { detail: string; onRe
   return (
     <>
       <Background />
-      <AuthLimitsStrip />
       <main className="login-shell">
         <section className="login-card" aria-labelledby="sign-in-unavailable-title">
           <HiveSigil className="login-sigil" />
@@ -920,6 +918,7 @@ function Shell({
         </aside>
 
         <main className="main" id="main-content" tabIndex={-1}>
+          {/* Only here, after sign-in: the sign-in screens tell a visitor nothing about the limits. */}
           <AuthLimitsStrip />
           <header className="topbar">
             <button
