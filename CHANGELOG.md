@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+### Added
+
+- Review captured Hermes skills in the UI. A skill a Hermes agent writes or changes on one host is
+  used there at once, and Magnus holds it back from every other host until an administrator
+  approves it. **Magnus > Hermes Agent > Captured skills** lists each skill that waits, with the
+  host and profile that captured it, its revision, when, and its files with their kind (plain file
+  or program). **Read the files** shows `SKILL.md` and every other file as text, never as markup,
+  and writes out hidden or direction-changing characters as their codes. **Approve for other
+  hosts** works only after the files were read and asks for confirmation; **Reject** keeps the
+  skill off every other host and deletes nothing on the host that captured it. The Fleet overview
+  and the Hermes overview tell an administrator how many captured skills wait. Only Magnus
+  administrators see the page, its sidebar entry and the count; Magnus enforces the role.
+  Needs a Magnus with the capture review routes (`GET /hermes-registry/held-captures` and the
+  rejection are new) and a suite ingress that allows the four review routes; until then the page
+  says that this Magnus does not offer the review, and the overviews show nothing.
+
 ### Security
 
 - Sign-out shows the sign-in form only after the identity service confirms the session is over.

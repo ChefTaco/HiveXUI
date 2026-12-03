@@ -69,6 +69,7 @@ export const MAGNUS_NAV: readonly MagnusNavSection[] = [
       { path: '/orchestra', label: 'Hermes overview', icon: 'Hexagon' },
       { path: '/orchestra/installations', label: 'Hermes installations', icon: 'Server' },
       { path: '/orchestra/profiles', label: 'Hermes profiles', icon: 'Key' },
+      { path: '/orchestra/skill-captures', label: 'Captured skills', icon: 'Puzzle', roles: ['ADMIN'] },
       { path: '/hermes-drift', label: 'Drift cockpit', icon: 'Route' },
     ],
   },

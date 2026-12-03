@@ -22,6 +22,7 @@ import Link from '../../../navigation';
 import { hasRoute } from '../../../routes';
 import { useMagnusSession, WRITE_ROLES } from '../../../session';
 import { readCredentialSummary } from '../node-credentials/api';
+import { SkillCapturesAlert } from '../../agents/skill-captures/alert';
 import { NodeCredentialsAlert } from '../node-credentials/fleet-panel';
 import { TailscaleExpiryAlert } from '../shared/tailscale-alert';
 
@@ -66,6 +67,7 @@ export default function FleetOverviewPage() {
       </PageItem>
       {tailscale.data ? <PageItem><TailscaleExpiryAlert summary={tailscale.data.data} /></PageItem> : null}
       {canReadCredentials && credentials.data ? <PageItem><NodeCredentialsAlert summary={credentials.data} /></PageItem> : null}
+      <SkillCapturesAlert />
       <PageItem>
         <FxPanel hero fxTone={panelTone} aria-label="Fleet status">
           {!data && stats.loading ? (

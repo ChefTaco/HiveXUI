@@ -30,6 +30,7 @@ const PAGES = [
   { name: 'Cindertrace security audit', path: '/security-fusion/audit?date=2026-11-10' },
   { name: 'Magnus fleet timeline', path: '/fleet/fleet-timeline' },
   { name: 'Magnus retention', path: '/fleet/retention' },
+  { name: 'Magnus captured skills', path: '/fleet/orchestra/skill-captures' },
   { name: 'Agent 360 overview', path: '/agents/node-1~lead' },
   { name: 'Agent 360 memories', path: '/agents/node-1~lead?tab=memories' },
   { name: 'Agent 360 projects', path: '/agents/node-1~lead?tab=projects' },
@@ -48,7 +49,7 @@ const PAGES = [
   { name: 'Emberpath testing', path: '/?page=testing' },
 ];
 /** Pages checked again at a phone's width, where the sidebar becomes a drawer. */
-const NARROW = ['Installation overview', 'Emberpath providers', 'Oathweave users', 'Embermend', 'Chat conversation', 'Cindertrace cases', 'Magnus fleet timeline', 'Agent 360 overview'];
+const NARROW = ['Installation overview', 'Emberpath providers', 'Oathweave users', 'Embermend', 'Chat conversation', 'Cindertrace cases', 'Magnus fleet timeline', 'Magnus captured skills', 'Agent 360 overview'];
 
 async function scan(page: import('@playwright/test').Page) {
   const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
