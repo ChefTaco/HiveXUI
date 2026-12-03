@@ -8,7 +8,7 @@ import { Badge, Button, EmptyState, PageHeader, Panel } from '@ui';
 import { isAdministrator } from '../../lib/permissions';
 import { refreshRegistry, useRegistry, type RegistrySetupItem, type RegistryState } from '../../lib/registry';
 import type { ScreenProps } from '../../lib/routes';
-import { browserClientIds, productInstalled } from '../../lib/runtime';
+import { browserClientIds, productInstalled, readRegistrySetupSignedIn } from '../../lib/runtime';
 import { quietApiFetch } from '../../lib/transport';
 import { orderItems, pendingLabel, productName, recordCommand, verdict, type ProbeState } from './checklist';
 import { knownCheck, runProbe, type ProbeContext } from './probes';
@@ -24,7 +24,13 @@ export default function SetupScreen({ currentUser }: Pick<ScreenProps, 'currentU
         <p>Only administrators see the setup checklist.</p>
       </Panel>
     );
-  return <SetupPage registry={registry} context={context} refresh={refreshRegistry} />;
+  return <SetupPage registry={registry} context={context} refresh={refreshSetup} />;
+}
+
+/** The checklist is read as the signed-in administrator, then asked for again. */
+async function refreshSetup(): Promise<void> {
+  await readRegistrySetupSignedIn();
+  await refreshRegistry();
 }
 
 /** Runs the probe of every pending item HiveXUI knows how to check, again on each round. */

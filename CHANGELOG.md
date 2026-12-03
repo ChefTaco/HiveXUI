@@ -19,6 +19,12 @@
 - The image's access log records each request's path without its query, and "-" in place of the
   referrer, so an authorization code or state in an address is never written to the log. Log
   columns are otherwise those of nginx's default format.
+- The setup checklist no longer depends on the Hive Registry's anonymous answer. Once an
+  administrator is signed in, the header nudge and the Setup page read it with the signed-in
+  Registry client (`hivexui-registry`) from a Registry that keeps the checklist for signed-in
+  readers, and forget it at sign-out. A Registry that still includes the checklist in its
+  anonymous answer works as before, with no extra request. Nothing before sign-in reads the
+  checklist.
 - A request to Oathweave that gets no answer fails after 30 seconds instead of waiting forever. At
   start-up that shows **The identity service is unreachable** with **Retry**, as any other outage
   does.

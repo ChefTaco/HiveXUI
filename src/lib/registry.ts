@@ -13,16 +13,18 @@ import {
   type RegistrySetup,
   type RegistrySetupItem,
 } from '@contracts/hive-registry/browser';
-import type { Product } from './transport';
+import { onAccessCleared, type Product } from './transport';
 import { createRequestId, failureMeta, HiveApiError, readApiFailure, REQUEST_ID_HEADER, type HiveApiErrorMeta } from './api-error';
 
 /**
  * The Hive Registry: what this installation actually runs. runtime.json stays the bootstrap, with
  * API prefixes and OAuth clients; the Registry says which of those products are installed.
  *
- * Every read here is anonymous on purpose, so it uses fetch and never apiFetch. apiFetch would send
- * this path to Emberpath with a bearer token, and the Registry answers 401 to a credential it does
- * not recognise rather than treating it as public.
+ * The reads that decide which sections show are anonymous on purpose, so they use fetch and never
+ * apiFetch: they must work before sign-in, and the Registry answers 401 to a credential it does
+ * not recognise rather than treating it as public. The setup checklist is different. It says what
+ * is still unfinished on the installation, so it is read with the signed-in person's Registry
+ * client once someone is signed in (`readSetupSignedIn`), and nothing before sign-in needs it.
  */
 export const REGISTRY_PREFIX = '/api/registry';
 /** The Oathweave browser client of the Registry's signed-in reads; fresh setup and console-clients create it. */
@@ -38,7 +40,10 @@ export type RegistryState =
       status: 'ready';
       installationId: string;
       installed: ReadonlySet<string>;
-      /** The first-run setup checklist, or null when the Registry recorded none (or is older). */
+      /**
+       * The first-run setup checklist, or null: before sign-in on a Registry that keeps it for
+       * signed-in readers, or when the Registry recorded none (or is older).
+       */
       setup: RegistrySetup | null;
     }
   /** `empty`: it answered, but listed nothing this console is configured for. */
@@ -143,14 +148,88 @@ export const useRegistry = (): RegistryState => useSyncExternalStore(subscribeRe
 /** The Registry's half of the intersection. Without a usable answer, it has no objection. */
 export const registryAllows = (product: Product): boolean => state.status !== 'ready' || state.installed.has(product);
 
+function apply(next: RegistryState): void {
+  if (same(state, next)) return;
+  state = next;
+  for (const listener of [...listeners]) listener();
+}
+
+/**
+ * A signed-in read of a Registry path (`/v1/...`), or null when this installation has no Registry
+ * sign-in. The runtime supplies it: this file cannot import the runtime, which imports this file.
+ */
+export type SignedInRegistryRead = (path: string) => Promise<Response | null>;
+let signedInRead: SignedInRegistryRead | undefined;
+/** The checklist the signed-in read last returned. Forgotten at sign-out. */
+let signedInSetup: RegistrySetup | null = null;
+/** The Registry refused this sign-in the checklist (or is older and takes no sign-in here): not asked again. */
+let signedInRefused = false;
+/** Moves at every sign-out, so an answer that arrives afterwards is dropped. */
+let signedInEpoch = 0;
+
+/**
+ * The checklist for a `ready` answer that carries none. A Registry that still gives the checklist
+ * to anyone needs no second read, and would refuse this token; one that keeps it for signed-in
+ * readers answers here. Never rejects: a failed read keeps the last answer and costs nothing else.
+ */
+async function withSignedInSetup(next: RegistryState): Promise<RegistryState> {
+  if (next.status !== 'ready' || next.setup) return next;
+  const read = signedInRead;
+  const epoch = signedInEpoch;
+  if (read && !signedInRefused) {
+    try {
+      const response = await read('/v1/installation');
+      if (epoch !== signedInEpoch) return next;
+      if (response?.ok) {
+        const parsed = installationSchema.safeParse(await response.json().catch(() => null));
+        if (epoch !== signedInEpoch) return next;
+        if (parsed.success && parsed.data.id === next.installationId) signedInSetup = parsed.data.setup ?? null;
+      } else if (response && [401, 403, 404].includes(response.status)) {
+        signedInRefused = true;
+        signedInSetup = null;
+      }
+    } catch {
+      // Unreachable, or the Registry sign-in failed: the last answer stays.
+    }
+  }
+  if (epoch !== signedInEpoch) return next;
+  return signedInSetup ? { ...next, setup: signedInSetup } : next;
+}
+
+/**
+ * Starts reading the setup checklist as the signed-in person. Call it only once someone is signed
+ * in: the read asks Oathweave for a Registry token. Asking again while it is on does nothing.
+ */
+export function readSetupSignedIn(read: SignedInRegistryRead): Promise<void> {
+  if (signedInRead) return Promise.resolve();
+  stopAtSignOut ??= onAccessCleared(forgetSignedInSetup);
+  signedInRead = read;
+  // A refresh already on its way started without the sign-in: ask again after it.
+  const before = inFlight;
+  return before ? before.then(() => refreshRegistry()) : refreshRegistry();
+}
+
+// Sign-out and the end of a session clear every token. The checklist read with one goes with them,
+// so the sign-in screen and the next person start without it.
+let stopAtSignOut: (() => void) | undefined;
+function forgetSignedInSetup(): void {
+  signedInEpoch++;
+  signedInRead = undefined;
+  signedInRefused = false;
+  if (!signedInSetup) return;
+  const dropped = signedInSetup;
+  signedInSetup = null;
+  if (state.status === 'ready' && state.setup === dropped) apply({ ...state, setup: null });
+}
+
 /** Asks again. A repeated answer changes nothing, so polling does not re-render the shell. */
 export function refreshRegistry(): Promise<void> {
-  inFlight ??= readRegistryState(configuredProducts).then((next) => {
-    inFlight = undefined;
-    if (same(state, next)) return;
-    state = next;
-    for (const listener of [...listeners]) listener();
-  });
+  inFlight ??= readRegistryState(configuredProducts)
+    .then(withSignedInSetup)
+    .then((next) => {
+      inFlight = undefined;
+      apply(next);
+    });
   return inFlight;
 }
 

@@ -193,6 +193,13 @@ anonymously. If they fail, send something unreadable or list no configured produ
 `runtime.json` and warns on the overview. The Hive overview, Incidents, API Docs and Settings cover
 and call only installed products. A bookmark to an absent product opens the overview.
 
+The setup checklist is the exception: it says what is still unfinished on the installation, so
+nothing before sign-in reads it. Once an administrator is signed in, the UI reads
+`/api/registry/v1/installation` again with the `hivexui-registry` client's token, takes the
+checklist from that answer and forgets it at sign-out. A Registry that still includes `setup` in
+its anonymous answer is used as it is and sent no token; one that refuses the token (401, 403 or
+404) is asked once per sign-in, and the Setup page then says there is no checklist.
+
 ### Proser
 
 Proser, the writing studio, has its own web app and sign-in, so it has no section here. When the
