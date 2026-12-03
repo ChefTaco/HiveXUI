@@ -229,6 +229,8 @@ export function createBrowserAuth(
     try {
       response = await request(config.apiPrefix + path, {
         method: body ? 'POST' : 'GET',
+        // Session, code and token answers never go to the browser's HTTP cache.
+        cache: 'no-store',
         credentials: 'include',
         redirect: 'error',
         headers: {

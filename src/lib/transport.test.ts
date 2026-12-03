@@ -307,3 +307,34 @@ describe('the end of a session', () => {
     expect(listener).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('the browser HTTP cache', () => {
+  const answer = () => vi.fn<typeof fetch>().mockImplementation(async () => Response.json({ ok: true }));
+
+  it('keeps no API answer by default: reads, writes, requests with their own signal and the chat session', async () => {
+    configureEndpoint('emberpath', '/api/emberpath');
+    configureEndpoint('chattermost', '/api/chattermost');
+    const request = answer();
+    const api = createApiFetch(request);
+    await api('/api/emberpath/providers');
+    await api('/api/emberpath/providers', { method: 'POST', body: '{}' });
+    await api('/api/emberpath/providers', { signal: new AbortController().signal });
+    await endChatSession(request);
+    expect(request).toHaveBeenCalledTimes(4);
+    for (const call of request.mock.calls) expect(call[1]?.cache, String(call[0])).toBe('no-store');
+
+    rememberAccess('chattermost', 'obviously-fake-chat-token', Date.now() + 60_000);
+    const chat = vi.fn<typeof fetch>().mockImplementation(async (input) =>
+      String(input).endsWith('/auth/oathweave/session') ? Response.json({ expires_at: Date.now() + 60_000 }) : Response.json({ ok: true }),
+    );
+    await createApiFetch(chat)('/api/chattermost/api/v4/users/me');
+    expect(chat.mock.calls.map((call) => call[1]?.cache)).toEqual(['no-store', 'no-store']);
+  });
+
+  it('lets a caller choose another mode for one request, such as a download it wants cached', async () => {
+    configureEndpoint('emberpath', '/api/emberpath');
+    const request = answer();
+    await createApiFetch(request)('/api/emberpath/exports/report.pdf', { cache: 'default' });
+    expect(request.mock.calls[0]![1]?.cache).toBe('default');
+  });
+});

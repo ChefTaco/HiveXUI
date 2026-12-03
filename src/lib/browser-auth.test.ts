@@ -312,3 +312,14 @@ describe('identity request deadline', () => {
     }
   });
 });
+
+it('keeps no identity answer in the browser HTTP cache', async () => {
+  const send = vi.fn<typeof fetch>().mockImplementation(async (input) =>
+    String(input).endsWith('/browser/session') ? Response.json({ principal: { sub: 'fixture-user', username: 'admin', roles: [], permissions: [] } }) : Response.json({ success: true }),
+  );
+  const auth = createBrowserAuth({ issuer: 'https://identity.example.com', apiPrefix: '/api/identity', clients: {} }, send);
+  await auth.me();
+  await auth.login('admin', 'obviously-fake-password');
+  expect(send.mock.calls.length).toBeGreaterThanOrEqual(3);
+  for (const call of send.mock.calls) expect(call[1]?.cache, String(call[0])).toBe('no-store');
+});

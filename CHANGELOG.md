@@ -36,6 +36,8 @@
   console keeps none of it, drops what it held and reloads, then says **The console reloaded for
   <username>**. Before, the page kept showing the first account while new tokens were issued for
   the second.
+- API and identity answers are no longer stored in the browser's HTTP cache: every request the UI
+  sends asks for `no-store` unless the caller chooses another cache mode for that request.
 - A request to Oathweave that gets no answer fails after 30 seconds instead of waiting forever. At
   start-up that shows **The identity service is unreachable** with **Retry**, as any other outage
   does.
