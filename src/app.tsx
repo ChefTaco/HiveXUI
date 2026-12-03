@@ -16,9 +16,9 @@ const InboxBell = lazy(() => import('./modules/inbox/bell'));
 import { ProductAccess } from './components/product-access';
 import { ViewBoundary } from './components/view-boundary';
 import { adminApi, ApiError, SecondFactorRequired } from './lib/api';
-import { onSessionEnded, signInServiceUnreachable, type SessionEnd } from './lib/session-events';
+import { onSessionEnded, signInServiceUnreachable, takeAccountChangedNote, type SessionEnd } from './lib/session-events';
 import { LoginRequired, MfaRequired, PasskeySignInUnavailable, PasswordExpired } from './lib/browser-auth';
-import { parsePortalAuthorization, requiresFreshSignIn, type PortalAuthorizationRequest } from './lib/authorization-portal';
+import { ConsoleSignInRefused, parsePortalAuthorization, requiresFreshSignIn, type PortalAuthorizationRequest } from './lib/authorization-portal';
 import {
   breadcrumbs,
   findActiveNav,
@@ -42,6 +42,7 @@ import {
   browserIdentity,
   browserSignInMissing,
   chooseLocalSignIn,
+  consoleSignIn,
   localSignIn,
   localSignInOffered,
   productEnabled,
@@ -56,6 +57,7 @@ import { AuthLimitsStrip } from './components/auth-limits-strip';
 import { Breadcrumb } from './components/breadcrumb';
 import { SidebarNav } from './components/sidebar-nav';
 import { SetupNudge } from './components/setup-nudge';
+import { SignOutFailed, useSignOut } from './components/sign-out';
 import { ThemeMenu } from './components/theme-menu';
 import { initials } from './lib/format';
 import { RelativeTime } from './components/relative-time';
@@ -190,7 +192,6 @@ function ConsoleApp() {
   if (auth === 'unauthed') {
     return (
       <>
-        <AuthLimitsStrip />
         <LoginScreen
           initialNotice={ended ? SESSION_END_NOTICE[ended] : ''}
           onSuccess={(loggedIn) => {
@@ -248,8 +249,10 @@ function SignedIn({ user, onLogout }: { user: AdminUser | null; onLogout: () => 
 
 function AuthorizationPortal() {
   const [selection] = useState(() => {
-    try { return { request: parsePortalAuthorization(location.search), error: '' }; }
-    catch { return { request: null, error: 'This authorization request is invalid. Return to the application to start sign-in again.' }; }
+    // The portal serves other applications. A request that names the console itself is refused here,
+    // before anything is asked of Oathweave.
+    try { return { request: parsePortalAuthorization(location.search, consoleSignIn()), error: '' }; }
+    catch (caught) { return { request: null, error: caught instanceof ConsoleSignInRefused ? caught.message : 'This authorization request is invalid. Return to the application to start sign-in again.' }; }
   });
   // 'approve' asks Oathweave; 'sign-in' shows the form (no session, or a new sign-in is required).
   const [phase, setPhase] = useState<'checking' | 'sign-in' | 'approve'>('checking');
@@ -298,7 +301,7 @@ function AuthorizationPortal() {
     }
   }
   if (!error && identity && selection.request && phase === 'sign-in')
-    return <><AuthLimitsStrip /><LoginScreen authorization reauthentication={!!ticket} onCancel={() => void cancel()} onSuccess={() => setPhase('approve')} /></>;
+    return <LoginScreen authorization reauthentication={!!ticket} onCancel={() => void cancel()} onSuccess={() => setPhase('approve')} />;
   const message = error || (!identity ? 'Oathweave sign-in is not configured for this console.' : 'Checking your sign-in and application access…');
   return <><Background /><main className="login-shell"><section className="login-card" aria-labelledby="authorization-title">
     <HiveSigil className="login-sigil" />
@@ -317,7 +320,6 @@ function SignInUnavailable({ detail, onRetry, onSignIn }: { detail: string; onRe
   return (
     <>
       <Background />
-      <AuthLimitsStrip />
       <main className="login-shell">
         <section className="login-card" aria-labelledby="sign-in-unavailable-title">
           <HiveSigil className="login-sigil" />
@@ -733,6 +735,11 @@ function Shell({
     if (deepLink.url) history.replaceState(null, '', deepLink.url);
     if (deepLink.missing) toastRef.current.info(deepLink.missing, 'Showing the installation overview instead.');
   }, [deepLink]);
+  // The page reloaded because another account took over Oathweave's session in this browser.
+  useEffect(() => {
+    if (takeAccountChangedNote())
+      toastRef.current.info(`The console reloaded for ${user?.username ?? 'another account'}`, 'Another account signed in to Oathweave in this browser, so the console started again as that account.');
+  }, [user]);
   // Role and capabilities decide which Magnus entries show. The session and its contract stay in
   // the module's chunks, so this adds one dynamic import to the main chunk.
   useEffect(() => {
@@ -816,13 +823,8 @@ function Shell({
     keys: data.clientKeys.length,
   };
 
-  async function handleLogout() {
-    try {
-      await adminApi.logout();
-    } finally {
-      onLogout();
-    }
-  }
+  // The sign-in form follows only a confirmed sign-out; a failed one stays here and says so.
+  const { signOut, failure: signOutFailure, busy: signingOut } = useSignOut(onLogout);
 
   /** Follows an address from the route table, such as a search result. */
   function openAddress(href: string) {
@@ -909,13 +911,14 @@ function Shell({
                 <span>{user?.roles?.join(', ') || 'Signed in'}</span>
               </div>
             </div>
-            <button type="button" className="topbar-icon" aria-label="Sign out" title="Sign out" onClick={handleLogout}>
+            <button type="button" className="topbar-icon" aria-label="Sign out" title="Sign out" disabled={signingOut} onClick={() => void signOut()}>
               <Icon.Logout aria-hidden="true" />
             </button>
           </div>
         </aside>
 
         <main className="main" id="main-content" tabIndex={-1}>
+          {/* Only here, after sign-in: the sign-in screens tell a visitor nothing about the limits. */}
           <AuthLimitsStrip />
           <header className="topbar">
             <button
@@ -981,6 +984,7 @@ function Shell({
           </header>
 
           <div className="content">
+            {signOutFailure ? <SignOutFailed detail={signOutFailure} busy={signingOut} onRetry={() => void signOut()} /> : null}
             {loading && storePage ? (
               <div className="center-load">
                 <span className="spinner spinner--lg" />

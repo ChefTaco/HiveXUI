@@ -1,5 +1,51 @@
 # Changelog
 
+## Unreleased
+
+### Security
+
+- Sign-out shows the sign-in form only after the identity service confirms the session is over.
+  When Oathweave (or Cindertrace, in local mode) refuses the sign-out, does not answer within 10
+  seconds, or still reports a session afterwards, the console stays open and shows **Sign-out
+  failed. You are still signed in on this browser.** with the reason and **Try signing out again**.
+  Before, the sign-in form appeared anyway and a reload opened the console again. The console's
+  other tabs now follow only a sign-out that succeeded.
+- The sign-in portal (`/auth/authorize`) refuses a request that names the console itself as the
+  application: a callback on the console's own origin, or any Oathweave client the console signs
+  in with. It shows **This sign-in link names the console itself as the application, so it was
+  refused and nothing was authorized.** and asks Oathweave for nothing. Before, such a link put an
+  authorization code for one of the console's clients into the address. Other applications' sign-in
+  through the portal is unchanged.
+- The image's access log records each request's path without its query, and "-" in place of the
+  referrer, so an authorization code or state in an address is never written to the log. Log
+  columns are otherwise those of nginx's default format.
+- The setup checklist no longer depends on the Hive Registry's anonymous answer. Once an
+  administrator is signed in, the header nudge and the Setup page read it with the signed-in
+  Registry client (`hivexui-registry`) from a Registry that keeps the checklist for signed-in
+  readers, and forget it at sign-out. A Registry that still includes the checklist in its
+  anonymous answer works as before, with no extra request. Nothing before sign-in reads the
+  checklist.
+- The image sends a stricter Content-Security-Policy (`object-src 'none'; frame-src 'none';
+  worker-src 'self'`: no plugin content, no frames, only its own PDF worker), adds
+  `Cross-Origin-Opener-Policy: same-origin` and a `Permissions-Policy` that leaves only clipboard
+  writes and passkeys on, and no longer names the nginx version in the `Server` header or on error
+  pages. The release workflow now checks these headers on live answers from the candidate image
+  before it publishes (`scripts/check-served-headers.sh`).
+- The console holds itself to one account. When another account signs in to Oathweave in the
+  same browser (in another tab), the next session check or product token names that account: the
+  console keeps none of it, drops what it held and reloads, then says **The console reloaded for
+  <username>**. Before, the page kept showing the first account while new tokens were issued for
+  the second.
+- API and identity answers are no longer stored in the browser's HTTP cache: every request the UI
+  sends asks for `no-store` unless the caller chooses another cache mode for that request.
+- **Sign-in limits are relaxed for testing** shows only after sign-in. The sign-in form, the
+  sign-in portal and the **identity service is unreachable** screen no longer ask Oathweave for
+  the mode or show it, so a visitor who has not signed in is not told that sign-in attempts are
+  unlimited.
+- A request to Oathweave that gets no answer fails after 30 seconds instead of waiting forever. At
+  start-up that shows **The identity service is unreachable** with **Retry**, as any other outage
+  does.
+
 ## [0.21.1] - 2026-12-02
 
 - Unenroll nodes from Danger Operations on the fleet list or node details. Magnus administrators confirm the hostname before removing a node.

@@ -109,6 +109,7 @@ export async function endChatSession(
   try {
     await request(prefix + '/api/v4/users/logout', {
       method: 'POST',
+      cache: 'no-store',
       credentials: 'include',
       redirect: 'error',
       headers: { [REQUEST_ID_HEADER]: createRequestId() },
@@ -135,6 +136,7 @@ async function ensureChat(
         prefix + '/api/v4/auth/oathweave/session',
         {
           method: 'POST',
+          cache: 'no-store',
           credentials: 'include',
           redirect: 'error',
           headers: { Authorization: `Bearer ${access.value}`, [REQUEST_ID_HEADER]: createRequestId() },
@@ -300,6 +302,9 @@ export function createApiFetch(request: typeof fetch, options: { stepUp?: boolea
     try {
       response = await request(target, {
         ...deadline.init,
+        // API answers hold a signed-in person's data: none of them goes to the browser's HTTP cache,
+        // where it would outlive the session. A caller that wants a download cached says so itself.
+        cache: init.cache ?? 'no-store',
         headers,
         credentials:
           accessProvider && product !== 'chattermost' ? 'omit' : 'include',

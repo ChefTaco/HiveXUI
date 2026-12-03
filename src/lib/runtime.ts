@@ -1,8 +1,10 @@
 import { z } from 'zod';
 import { createBrowserAuth } from './browser-auth';
-import { REGISTRY_PREFIX, registryAllows, startRegistry } from './registry';
+import { readSetupSignedIn, REGISTRY_INVENTORY_CLIENT, REGISTRY_PREFIX, registryAllows, registryAnnouncesInventory, startRegistry } from './registry';
+import type { ConsoleSignIn } from './authorization-portal';
 import {
   configureEndpoint,
+  quietApiFetch,
   requireConfiguredProducts,
   setAccessProvider,
   setStepUpProvider,
@@ -142,6 +144,11 @@ let enrollmentInstallation: string | undefined;
 let identityClients: readonly string[] = [];
 /** The Oathweave public clients HiveXUI signs in with, one per configured product. Empty without suite sign-in. */
 export const browserClientIds = (): readonly string[] => identityClients;
+/**
+ * The console's own sign-in, which the authorization portal never answers: this origin and every
+ * client the console signs in with, the Registry's included whether or not it is enabled yet.
+ */
+export const consoleSignIn = (): ConsoleSignIn => ({ origin: location.origin, clients: [...new Set([...identityClients, REGISTRY_INVENTORY_CLIENT])] });
 export const enrollmentInstallationId = () => enrollmentInstallation;
 export function selectEnrollmentInstallation(value: string): void {
   if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(value)) throw new Error('Select an explicit installation identifier');
@@ -204,8 +211,7 @@ export async function initializeRuntime(): Promise<void> {
   } else signInMissing = true;
 }
 
-/** The Oathweave browser client of the Registry's inventory read; fresh setup and console-clients create it. */
-export const REGISTRY_INVENTORY_CLIENT = 'hivexui-registry';
+export { REGISTRY_INVENTORY_CLIENT };
 /**
  * Signs in to the Hive Registry, for its inventory read only, once the Registry announces it. The
  * client and prefix are fixed, so runtime.json need not name them. A no-op without suite sign-in.
@@ -217,4 +223,20 @@ export function enableRegistryInventory(): boolean {
   enabled.add('hive-registry');
   identityClients = [...new Set([...identityClients, identityConfig.clients['hive-registry']])].sort();
   return true;
+}
+
+/**
+ * Reads the Registry's setup checklist as the signed-in person, from now until sign-out. Call it
+ * only once someone is signed in. It uses the Registry sign-in above, which a Registry announces
+ * with its inventory read; without one (an older Registry, or no suite sign-in) nothing is asked,
+ * and the checklist is whatever the Registry gives to anyone.
+ */
+export function readRegistrySetupSignedIn(): Promise<void> {
+  if (local || !identity) return Promise.resolve();
+  return readSetupSignedIn(async (path) => {
+    if (!productEnabled('hive-registry') && !((await registryAnnouncesInventory()) && enableRegistryInventory() && productEnabled('hive-registry')))
+      return null;
+    // A background read: it never opens a verification prompt.
+    return quietApiFetch(REGISTRY_PREFIX + path, { headers: { Accept: 'application/json' } });
+  });
 }

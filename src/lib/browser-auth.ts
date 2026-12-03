@@ -3,14 +3,15 @@ import { clearAccess, createApiFetch, refreshResourceAccess, rememberAccess, typ
 import { apiFailureFromBody, createRequestId, failureMeta, HiveApiError, rememberSentRequestId, REQUEST_ID_HEADER, responseRequestId } from './api-error';
 import type { AdminUser } from './types';
 import { z } from 'zod';
-import { authorizationErrorRedirect, authorizationRedirect, validatePortalAuthorization, type PortalAuthorizationRequest } from './authorization-portal';
+import { authorizationErrorRedirect, authorizationRedirect, validatePortalAuthorization, type ConsoleSignIn, type PortalAuthorizationRequest } from './authorization-portal';
+import { REGISTRY_INVENTORY_CLIENT } from './registry';
 import {
   cancelIdentityPrompts,
   requestConsent,
   requestStepUp,
 } from './identity-prompts';
 import { authenticatePasskey, passkeysSupported } from './passkeys';
-import { sessionEnded } from './session-events';
+import { noteAccountChanged, sessionEnded } from './session-events';
 import { STEP_UP_CANCELLED_MESSAGE } from './step-up-notice';
 import {
   LoginRequestSchema,
@@ -101,6 +102,30 @@ const PRODUCT_STEP_UP: Partial<Record<Product, { challenge: string; proof: strin
 };
 /** Seconds of clock difference between this browser and the identity provider that are tolerated. */
 const AUTH_TIME_TOLERANCE_SEC = 30;
+/** How long a request to Oathweave may wait for its answer before it fails instead of hanging. */
+export const IDENTITY_TIMEOUT_MS = 30_000;
+/** Sign-out and its session check answer at once or not at all, so they wait less. */
+export const SIGN_OUT_TIMEOUT_MS = 10_000;
+
+/**
+ * Oathweave's session in this browser now belongs to another account than the one the console
+ * shows: someone signed in as a different person in another tab. Nothing issued for that account
+ * is kept, and the console reloads, so what it shows and what it may do are one person's again.
+ */
+export class AccountChanged extends Error {
+  override name = 'AccountChanged';
+  constructor() {
+    super('Another account signed in to Oathweave in this browser. The console is reloading for that account.');
+  }
+}
+
+/** Oathweave answered the sign-out, but still has a session for this browser. */
+export class SignOutIncomplete extends Error {
+  override name = 'SignOutIncomplete';
+  constructor() {
+    super('Oathweave answered the sign-out but still has a session for this browser.');
+  }
+}
 
 export interface BrowserIdentityConfig {
   issuer: string;
@@ -125,6 +150,11 @@ const random = () => encode(crypto.getRandomValues(new Uint8Array(32)));
 export function createBrowserAuth(
   config: BrowserIdentityConfig,
   request: typeof fetch = fetch,
+  /** What a change of account does after the tokens are dropped: the page starts again. */
+  reload: () => void = () => {
+    noteAccountChanged();
+    location.reload();
+  },
 ) {
   const issuerUrl = new URL(config.issuer);
   if (
@@ -140,6 +170,10 @@ export function createBrowserAuth(
   const expiry = new Map<Product, number>();
   const declined = new Set<Product>();
   let generation = 0;
+  // The account the console shows: Oathweave's `sub` from the session read at start-up or from a
+  // sign-in on this page. Every later session read and every ID token must name the same one.
+  let subject: string | undefined;
+  let reloading = false;
   let credentialEpoch = 0;
   let pendingStepUp: Promise<void> | undefined;
   // Becomes false once Oathweave says it does not accept a passkey alone (sign-in or step-up).
@@ -159,6 +193,7 @@ export function createBrowserAuth(
   async function json(
     path: string,
     body?: object,
+    options: { timeoutMs?: number; quiet?: boolean } = {},
   ): Promise<Record<string, unknown>> {
     const schema = (
       {
@@ -178,20 +213,44 @@ export function createBrowserAuth(
     )[path];
     if (body && schema) body = schema.parse(body) as object;
     const requestId = createRequestId();
-    const response = await request(config.apiPrefix + path, {
-      method: body ? 'POST' : 'GET',
-      credentials: 'include',
-      redirect: 'error',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Oathweave-Browser': 'true',
-        [REQUEST_ID_HEADER]: requestId,
-      },
-      ...(body ? { body: JSON.stringify(body) } : {}),
-    });
-    rememberSentRequestId(response, requestId);
-    // A gateway error page or an empty answer is not JSON. Report the status, not a parser error.
-    const result: unknown = await response.json().catch(() => undefined);
+    // A hung identity service fails here instead of leaving sign-in, sign-out or a session check
+    // waiting forever. The deadline covers the answer's body too: these answers are small.
+    const timeoutMs = options.timeoutMs ?? IDENTITY_TIMEOUT_MS;
+    const deadline = new AbortController();
+    let expired = false;
+    const timer = setTimeout(() => {
+      expired = true;
+      deadline.abort();
+    }, timeoutMs);
+    const timedOut = () =>
+      new HiveApiError(504, `Oathweave did not answer within ${Math.round(timeoutMs / 1000)} seconds. Try again in a moment.`, { requestId });
+    let response: Response;
+    let result: unknown;
+    try {
+      response = await request(config.apiPrefix + path, {
+        method: body ? 'POST' : 'GET',
+        // Session, code and token answers never go to the browser's HTTP cache.
+        cache: 'no-store',
+        credentials: 'include',
+        redirect: 'error',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Oathweave-Browser': 'true',
+          [REQUEST_ID_HEADER]: requestId,
+        },
+        signal: deadline.signal,
+        ...(body ? { body: JSON.stringify(body) } : {}),
+      });
+      rememberSentRequestId(response, requestId);
+      // A gateway error page or an empty answer is not JSON. Report the status, not a parser error.
+      result = await response.json().catch(() => undefined);
+    } catch (error) {
+      if (expired) throw timedOut();
+      throw error;
+    } finally {
+      clearTimeout(timer);
+    }
+    if (expired) throw timedOut();
     if (!result || typeof result !== 'object' || Array.isArray(result)) {
       if (!response.ok)
         throw new HiveApiError(
@@ -212,7 +271,7 @@ export function createBrowserAuth(
     // Oathweave no longer knows this browser session: every page returns to sign-in, not just this one.
     // A request for a new sign-in (prompt=login, max_age) is not the end of the session.
     const freshSignIn = 'error' in result && result.error === 'LOGIN_REQUIRED' && 'reason' in result && result.reason !== 'no_session';
-    if (response.status === 401 && (path === '/browser/session' || (path === '/oauth/authorize' && !freshSignIn))) sessionEnded('expired');
+    if (!options.quiet && response.status === 401 && (path === '/browser/session' || (path === '/oauth/authorize' && !freshSignIn))) sessionEnded('expired');
     if (!response.ok)
       throw new IdentityApiError(
         response.status,
@@ -316,6 +375,8 @@ export function createBrowserAuth(
     if (identity.payload.at_hash !== encode(hash.slice(0, hash.length / 2)))
       throw new Error('Identity token does not bind this access token');
     if (started !== generation) throw new Error('Sign-in session ended');
+    // The token must be for the account the console shows, before it is kept or used.
+    sameAccount(identity.payload.sub);
     // An exchange that crossed verification may carry the previous auth_time.
     // Discard it rather than overwriting a newly refreshed resource credential.
     if (exchangedAt !== credentialEpoch) return false;
@@ -324,8 +385,17 @@ export function createBrowserAuth(
     expiry.set(product, expiresAt);
     return true;
   }
+  /**
+   * What the portal refuses before it asks Oathweave anything: this origin as the callback, and the
+   * clients this console signs in with. Read at each request, because the Registry's client joins
+   * `config.clients` after start-up.
+   */
+  const ownSignIn = (): ConsoleSignIn => ({
+    origin: location.origin,
+    clients: [...Object.values(config.clients).filter((id): id is string => !!id), REGISTRY_INVENTORY_CLIENT],
+  });
   function approveAuthorization(input: PortalAuthorizationRequest) {
-    const parameters = validatePortalAuthorization(input);
+    const parameters = validatePortalAuthorization(input, ownSignIn());
     const key = JSON.stringify(parameters);
     const existing = portalApprovals.get(key);
     if (existing) return existing;
@@ -346,7 +416,7 @@ export function createBrowserAuth(
       // An answer that must end at the application: prompt=none, declined consent, cancellation.
       const toApplication = (error: unknown) =>
         error instanceof IdentityApiError && typeof error.data.redirectTo === 'string'
-          ? capability(authorizationErrorRedirect(parameters, error.data, config.issuer))
+          ? capability(authorizationErrorRedirect(parameters, error.data, config.issuer, ownSignIn()))
           : undefined;
       let response: unknown;
       try {
@@ -376,17 +446,17 @@ export function createBrowserAuth(
         response = await json('/oauth/authorize', { ...parameters, consent: 'approve' });
       }
       current();
-      return capability(authorizationRedirect(parameters, response, config.issuer));
+      return capability(authorizationRedirect(parameters, response, config.issuer, ownSignIn()));
     })();
     portalApprovals.set(key, approval);
     return approval;
   }
   /** The person cancelled sign-in on the portal: Oathweave returns access_denied to the application. */
   async function cancelAuthorization(input: PortalAuthorizationRequest): Promise<string> {
-    const parameters = validatePortalAuthorization(input);
+    const parameters = validatePortalAuthorization(input, ownSignIn());
     const { prompt: _prompt, maxAge: _maxAge, loginTicket: _ticket, ...fields } = parameters;
     const answer = await json('/oauth/authorize/cancel', fields);
-    return authorizationErrorRedirect(parameters, answer, config.issuer);
+    return authorizationErrorRedirect(parameters, answer, config.issuer, ownSignIn());
   }
   async function ensure(product: Product) {
     if (declined.has(product))
@@ -414,7 +484,28 @@ export function createBrowserAuth(
     }
     await operation;
   }
-  async function me(): Promise<{ user: AdminUser }> {
+  /**
+   * Holds every session read and ID token to one account. The first one seen is the account the
+   * console shows. A different one later means another account took over Oathweave's session in
+   * this browser: its tokens are refused, everything in memory is dropped and the page reloads.
+   */
+  function sameAccount(sub: unknown): void {
+    if (typeof sub !== 'string' || !sub) throw new Error('Invalid identity subject');
+    // Until the page has started again, nothing more is accepted for either account.
+    if (reloading) throw new AccountChanged();
+    if (subject === undefined) {
+      subject = sub;
+      return;
+    }
+    if (sub === subject) return;
+    reloading = true;
+    invalidate();
+    reload();
+    throw new AccountChanged();
+  }
+  const me = () => session(false);
+  /** `signedIn`: the person just signed in on this page, so the account read is the one to show. */
+  async function session(signedIn: boolean): Promise<{ user: AdminUser }> {
     const result = BrowserSessionResponseSchema.parse(await json('/browser/session'));
     const principal = result.principal;
     if (
@@ -440,6 +531,8 @@ export function createBrowserAuth(
             (value): value is string => typeof value === 'string',
           )
         : [];
+    if (signedIn) subject = principal.sub;
+    else sameAccount(principal.sub);
     return { user: { id: principal.sub, username, permissions, roles } };
   }
   async function login(username: string, password: string) {
@@ -453,11 +546,11 @@ export function createBrowserAuth(
             )
           : [],
       );
-    return { ...(await me()), ok: true };
+    return { ...(await session(true)), ok: true };
   }
   async function completeMfa(token: string, code: string) {
     BrowserLoginResponseSchema.parse(await json('/auth/mfa/challenge', { mfaToken: token, code }));
-    return { ...(await me()), ok: true };
+    return { ...(await session(true)), ok: true };
   }
   async function completePasskey(token: string) {
     const options = await json('/mfa/webauthn/authenticate-options', {
@@ -467,7 +560,7 @@ export function createBrowserAuth(
       PasskeyOptionsResponseSchema.parse(options).data,
     );
     BrowserLoginResponseSchema.parse(await json('/mfa/webauthn/authenticate', { mfaToken: token, response }));
-    return { ...(await me()), ok: true };
+    return { ...(await session(true)), ok: true };
   }
   /**
    * Passwordless sign-in with a discoverable passkey: the browser offers this site's passkeys and
@@ -487,7 +580,7 @@ export function createBrowserAuth(
     }
     const response = await authenticatePasskey(options.data);
     BrowserLoginResponseSchema.parse(await json('/mfa/webauthn/passwordless/authenticate', { ceremonyId: options.ceremonyId, response }));
-    return { ...(await me()), ok: true };
+    return { ...(await session(true)), ok: true };
   }
   /** Whether to offer a passkey alone: the browser supports it and Oathweave has not refused it. */
   function passkeySignInOffered(): boolean {
@@ -666,6 +759,7 @@ export function createBrowserAuth(
   }
   function invalidate() {
     generation++;
+    subject = undefined;
     portalApprovals.clear();
     pendingStepUp = undefined;
     verifying = undefined;
@@ -675,13 +769,38 @@ export function createBrowserAuth(
     declined.clear();
     cancelIdentityPrompts();
   }
+  /**
+   * Whether Oathweave still has a session for this browser. Unlike `me`, its refusal ends nothing
+   * here: the refusal is the answer.
+   */
+  async function sessionActive(): Promise<boolean> {
+    try {
+      await json('/browser/session', undefined, { quiet: true, timeoutMs: SIGN_OUT_TIMEOUT_MS });
+      return true;
+    } catch (error) {
+      if (error instanceof HiveApiError && error.status === 401) return false;
+      throw error;
+    }
+  }
+  /**
+   * Ends the Oathweave session. It resolves only when Oathweave confirms there is no session left:
+   * a refused, failed or unanswered sign-out rejects, and the person is still signed in. The tokens
+   * in memory are dropped either way; a session that remains issues new ones.
+   */
   async function logout() {
+    const person = subject;
     invalidate();
     try {
-      BrowserOkResponseSchema.parse(await json('/browser/logout', {}));
-    } finally {
+      BrowserOkResponseSchema.parse(await json('/browser/logout', {}, { timeoutMs: SIGN_OUT_TIMEOUT_MS }));
+      // The answer alone is not proof. A sign-in form after this must mean the session is gone.
+      if (await sessionActive()) throw new SignOutIncomplete();
+    } catch (error) {
       invalidate();
+      // Still signed in, and still as the account the console shows.
+      subject = person;
+      throw error;
     }
+    invalidate();
   }
   return {
     ensure,

@@ -156,6 +156,16 @@ A read that was refused is repeated once; a refused change is not replayed, and 
 submit it again. Cancelling **Verify your identity** ends Oathweave's ticket
 (`POST /oauth/authorize/cancel`), leaves the action undone and shows a dismissible notice.
 
+### Sign-out
+
+**Sign out** ends the ChatterMost cookie session, then the Oathweave session
+(`POST /browser/logout`), then asks Oathweave whether a session is left (`GET /browser/session`).
+The sign-in form appears, and the console's other tabs sign out, only after Oathweave answers that
+there is none. A sign-out that is refused, gets no answer within 10 seconds or leaves a session
+keeps the console open with **Sign-out failed. You are still signed in on this browser.** and
+**Try signing out again**. Local mode does the same against Cindertrace. Every request to Oathweave
+has a deadline (30 seconds), so a hung identity service reads as an outage, not as a spinner.
+
 ### Cindertrace sign-in (local mode and recovery)
 
 Cindertrace's API has its own sign-in (`/api/v1/auth/local/*`, an HttpOnly `cindertrace_session`
@@ -182,6 +192,13 @@ configures and the Registry lists. The UI reads the Registry's public `/api/regi
 anonymously. If they fail, send something unreadable or list no configured product, it follows
 `runtime.json` and warns on the overview. The Hive overview, Incidents, API Docs and Settings cover
 and call only installed products. A bookmark to an absent product opens the overview.
+
+The setup checklist is the exception: it says what is still unfinished on the installation, so
+nothing before sign-in reads it. Once an administrator is signed in, the UI reads
+`/api/registry/v1/installation` again with the `hivexui-registry` client's token, takes the
+checklist from that answer and forgets it at sign-out. A Registry that still includes `setup` in
+its anonymous answer is used as it is and sent no token; one that refuses the token (401, 403 or
+404) is asked once per sign-in, and the Setup page then says there is no checklist.
 
 ### Proser
 
@@ -422,6 +439,13 @@ configured issuer. Unknown or repeated parameters and unsafe callbacks remain lo
 portal does not redirect errors to unvalidated targets. Authorization requests and one-use continuations live only in
 memory and are invalidated on logout or session invalidation. Existing suite sign-in and UI deep
 links retain their original behavior.
+
+The portal serves other applications only. It refuses, without asking Oathweave, a request whose
+callback is on the console's own origin or whose client is one the console signs in with (the
+`identity.clients` of `runtime.json` and `hivexui-registry`): the console receives its own codes in
+memory, never in an address. Register a separate Oathweave client for each application that signs
+in through the portal. The image's access log records request paths without the query or the
+referrer, so a code in a callback address is not logged.
 
 **Sign in with a passkey** on the console sign-in form and the portal (normal and forced sign-in)
 uses Oathweave's passwordless sign-in: a discoverable passkey with user verification required, no

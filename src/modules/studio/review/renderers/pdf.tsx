@@ -17,6 +17,15 @@ export const PDF_SCALES = [0.5, 0.75, 1, 1.25, 1.5, 2] as const;
 export type PdfScale = (typeof PDF_SCALES)[number];
 const scaleClass = (scale: PdfScale) => `review-pdf-scale-${Math.round(scale * 100)}`;
 
+/**
+ * How every PDF is opened. A PDF is a file someone else wrote, so pdf.js must never build
+ * JavaScript from its content (`isEvalSupported`) and never render XFA forms, which lay out markup
+ * the file supplies. The pinned pdf.js (6.4) has no code path that evaluates script and leaves XFA
+ * off unless asked; both are stated here so another pdf.js version, or a later edit, cannot turn
+ * either on unnoticed.
+ */
+export const PDF_OPEN_OPTIONS = { isEvalSupported: false, enableXfa: false } as const;
+
 /** The document, opened from bytes already downloaded and checked. */
 export function usePdf(blob: Blob | null): { doc: PDFDocumentProxy | null; error: unknown } {
   const [state, setState] = useState<{ doc: PDFDocumentProxy | null; error: unknown }>({ doc: null, error: undefined });
@@ -27,7 +36,7 @@ export function usePdf(blob: Blob | null): { doc: PDFDocumentProxy | null; error
     setState({ doc: null, error: undefined });
     void blob.arrayBuffer().then((buffer) => {
       if (cancelled) return;
-      task = getDocument({ data: new Uint8Array(buffer) });
+      task = getDocument({ data: new Uint8Array(buffer), ...PDF_OPEN_OPTIONS });
       task.promise.then(
         (doc) => {
           if (!cancelled) setState({ doc, error: undefined });

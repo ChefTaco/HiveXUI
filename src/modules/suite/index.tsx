@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Activity, CheckCircle2, Clock, TriangleAlert } from 'lucide-react';
-import { Panel, Button, Badge, StatCard, StatusDot, PageHeader, buttonClass, type Tone } from '../../components/ui';
+import { Panel, Button, Badge, StatCard, StatusDot, PageHeader, type Tone } from '../../components/ui';
 import { Gauge } from '../../components/gauge';
 import { Radar, radarRandom, type RadarBlip } from '../../components/radar';
 import { Sparkline, TileTrend } from '../../components/sparkline';
@@ -8,8 +8,6 @@ import { latencyTone } from '../../components/tones';
 import { series, useSessionSamples } from '../../lib/session-samples';
 import { refreshRegistry, registryWarning, useRegistry } from '../../lib/registry';
 import { readSuiteHealth } from '../../lib/suite-health';
-import { browserIdentity } from '../../lib/runtime';
-import { useStore } from '../../lib/store';
 import { RegistryProducts } from '../../components/registry-products';
 import { UpgradesPanel } from '../../components/upgrades';
 import { StartByIntent } from './start-by-intent';
@@ -17,9 +15,8 @@ import { ProserCard } from './proser-card';
 import { isAdministrator } from '../../lib/permissions';
 import { useInventoryAvailable } from '../software/availability';
 import type { ScreenProps } from '../../lib/routes';
-import { LegacyDetails, legacyRows } from './legacy';
 
-/** One product's answer, whichever way the installation reports it. */
+/** One product's answer to its readiness probe. */
 export interface OverviewRow {
   key: string;
   name: string;
@@ -27,19 +24,18 @@ export interface OverviewRow {
   message: string;
   latencyMs?: number | undefined;
   required?: boolean | undefined;
-  /** A legacy installation's own console for the product. */
-  href?: string | undefined;
 }
 const POLL_MS = 30_000;
 const stateTone = (state: OverviewRow['state']): Tone => (state === 'ready' ? 'success' : state === 'denied' || state === 'degraded' ? 'warning' : 'danger');
 
 /**
- * The installation overview. A suite installation probes each product's readiness and reads the
- * Registry; a legacy recovery installation reports the same through its native status API.
+ * The installation overview: each product's readiness probe and the Registry. The shell that shows
+ * it exists only after an Oathweave sign-in. A runtime without one shows how to configure it, and
+ * local mode shows Cindertrace's pages; neither opens this page.
  */
 export default function SuiteOverview({ currentUser, onNavigate }: Partial<Pick<ScreenProps, 'currentUser' | 'onNavigate'>>) {
   const software = useInventoryAvailable(!!onNavigate && isAdministrator(currentUser ?? null)) === true;
-  return browserIdentity() ? <SuiteReadiness admin={isAdministrator(currentUser ?? null)} onSoftware={software && onNavigate ? () => onNavigate('software') : undefined} /> : <LegacyReadiness />;
+  return <SuiteReadiness admin={isAdministrator(currentUser ?? null)} onSoftware={software && onNavigate ? () => onNavigate('software') : undefined} />;
 }
 
 /** Where an administrator compares the signed pins with what the hosts run. */
@@ -96,23 +92,6 @@ function SuiteReadiness({ onSoftware, admin }: { admin: boolean; onSoftware?: ((
       <ProserCard />
       <RegistryProducts title="Installed products" />
       <UpgradesPanel canUpgrade={false} />
-    </Overview>
-  );
-}
-
-function LegacyReadiness() {
-  const { data, refresh, refreshing } = useStore();
-  const status = data.hiveStatus;
-  const rows = useMemo(() => legacyRows(status), [status]);
-  return (
-    <Overview
-      rows={rows}
-      checked={status !== null}
-      busy={refreshing}
-      onRefresh={() => void refresh()}
-      description="Products reported by this installation's native status API."
-    >
-      <LegacyDetails status={status} />
     </Overview>
   );
 }
@@ -192,7 +171,6 @@ function Overview({ rows, checked, busy, onRefresh, description, notice, onboard
                 <div className="product-tile__row">
                   {row.latencyMs !== undefined ? <span className="num data-figure text-xs text-text-muted">{row.latencyMs} ms</span> : <span />}
                   {row.required ? <Badge>Required</Badge> : null}
-                  {row.href ? <a className={buttonClass({ variant: 'ghost', size: 'sm' })} href={row.href} target="_blank" rel="noreferrer">Open native<span className="sr-only"> for {row.name}</span></a> : null}
                 </div>
               </div>
             );

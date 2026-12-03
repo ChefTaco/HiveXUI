@@ -28,7 +28,11 @@ export function AuthLimitsNotice() {
   );
 }
 
-/** Shown wherever Oathweave reports the mode, including before sign-in, where it matters most. */
+/**
+ * Shown in the signed-in shell while Oathweave reports the mode. The sign-in screens neither ask
+ * for it nor show it: that sign-in attempts are not being limited is not something to tell a
+ * visitor who has not signed in.
+ */
 export function AuthLimitsStrip() {
   const [relaxed, setRelaxed] = useState(false);
   useEffect(() => {

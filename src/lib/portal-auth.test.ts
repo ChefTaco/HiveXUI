@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createBrowserAuth, LoginRequired } from './browser-auth';
-import { parsePortalAuthorization } from './authorization-portal';
+import { ConsoleSignInRefused, parsePortalAuthorization } from './authorization-portal';
 import { subscribeIdentityPrompts } from './identity-prompts';
 vi.stubGlobal('location',{origin:'https://console.example.com'});
 const state='s'.repeat(43),nonce='n'.repeat(43);
@@ -80,4 +80,17 @@ describe('external relying-party authorization',()=>{
   const success=createBrowserAuth(config,vi.fn<typeof fetch>().mockImplementation(async()=>response()));const approved=await success.approveAuthorization(request());success.invalidate();const navigate=vi.fn();expect(()=>approved.redirect(navigate)).toThrow('session ended');expect(navigate).not.toHaveBeenCalled();
  });
  it('validates malformed envelopes without making any request',()=>{const send=vi.fn<typeof fetch>();const auth=createBrowserAuth(config,send);expect(()=>auth.approveAuthorization({...request(),codeChallengeMethod:'plain' as 'S256'})).toThrow();expect(send).not.toHaveBeenCalled();});
+ it('never asks Oathweave for a code for the console itself: its origin or any client it signs in with',async()=>{
+  const send=vi.fn<typeof fetch>().mockImplementation(async()=>response());
+  const auth=createBrowserAuth({...config,clients:{emberpath:'hivexui-emberpath'}},send);
+  const crafted=(change:Record<string,string>)=>({...request(),...change});
+  for(const change of [{redirectUri:'https://console.example.com/auth/callback'},{clientId:'hivexui-emberpath'},{clientId:'hivexui-registry'},{clientId:'hivexui-emberpath',redirectUri:'https://console.example.com/auth/callback'}]){
+   expect(()=>auth.approveAuthorization(crafted(change)),JSON.stringify(change)).toThrow(ConsoleSignInRefused);
+   await expect(auth.cancelAuthorization(crafted(change)),JSON.stringify(change)).rejects.toThrow(ConsoleSignInRefused);
+  }
+  expect(send).not.toHaveBeenCalled();
+  // Another application's request is still answered.
+  const navigate=vi.fn();(await auth.approveAuthorization(request())).redirect(navigate);
+  expect(navigate.mock.calls[0]?.[0]).toMatch(/^https:\/\/security\.example\.com\/callback\?code=/);
+ });
 });

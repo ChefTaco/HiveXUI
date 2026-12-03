@@ -70,6 +70,29 @@ export function signInServiceUnreachable(error: unknown): boolean {
   return error instanceof HiveApiError && error.status >= 500;
 }
 
+/**
+ * A reload for a change of account loses what was on screen, so the page that opens says why. The
+ * note is a flag for this tab, never a credential or a name.
+ */
+const ACCOUNT_CHANGED_KEY = 'hivexui.account-changed';
+export function noteAccountChanged(): void {
+  try {
+    sessionStorage.setItem(ACCOUNT_CHANGED_KEY, '1');
+  } catch {
+    // Without session storage the page reloads without the explanation.
+  }
+}
+/** Whether this page opened after a reload for a change of account. Answers true once. */
+export function takeAccountChangedNote(): boolean {
+  try {
+    const noted = sessionStorage.getItem(ACCOUNT_CHANGED_KEY) === '1';
+    if (noted) sessionStorage.removeItem(ACCOUNT_CHANGED_KEY);
+    return noted;
+  } catch {
+    return false;
+  }
+}
+
 let checker: (() => Promise<unknown>) | undefined;
 let pending: Promise<boolean> | undefined;
 let confirmedAt = 0;

@@ -164,6 +164,21 @@ describe('the setup nudge', () => {
     vi.restoreAllMocks();
   });
 
+  it('asks for the checklist as the signed-in administrator, and never for anyone else', async () => {
+    const registry = await import('../../lib/registry');
+    const runtime = await import('../../lib/runtime');
+    vi.spyOn(registry, 'useRegistry').mockReturnValue(ready(null));
+    const read = vi.spyOn(runtime, 'readRegistrySetupSignedIn').mockResolvedValue();
+    view = await mount(<SetupNudge user={OPERATOR} onOpen={() => {}} />);
+    await view.unmount();
+    view = await mount(<SetupNudge user={null} onOpen={() => {}} />);
+    await view.unmount();
+    expect(read).not.toHaveBeenCalled();
+    view = await mount(<SetupNudge user={ADMIN} onOpen={() => {}} />);
+    expect(read).toHaveBeenCalledOnce();
+    vi.restoreAllMocks();
+  });
+
   it('is hidden with nothing pending or no checklist', async () => {
     const registry = await import('../../lib/registry');
     for (const state of [ready([{ ...AGENT_ITEM, status: 'done' }]), ready(null), { status: 'unavailable', reason: 'empty' } as const]) {

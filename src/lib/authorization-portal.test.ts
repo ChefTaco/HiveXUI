@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { authorizationErrorRedirect, authorizationRedirect, parsePortalAuthorization, requiresFreshSignIn, validatePortalAuthorization } from './authorization-portal';
+import { authorizationErrorRedirect, authorizationRedirect, ConsoleSignInRefused, parsePortalAuthorization, requiresFreshSignIn, validatePortalAuthorization } from './authorization-portal';
 export const parameters = {
   client_id:'hivexui-security-console',redirect_uri:'https://security.example.com/api/auth/callback',
   response_type:'code',state:'s'.repeat(43),nonce:'n'.repeat(43),
@@ -48,4 +48,28 @@ describe('authorization portal protocol boundary',()=>{
    {redirectTo:redirectTo.replace('state='+parameters.state,'state=other')},{error:'server_error'}])
    expect(()=>authorizationErrorRedirect(request,{...answer,...change},iss)).toThrow();
  });
+});
+
+describe('requests that name the console itself', () => {
+  const own = { origin: 'https://console.example.com', clients: ['hivexui-emberpath', 'hivexui-registry'] };
+  it('refuses a callback on the console origin, whatever the client', () => {
+    for (const redirect_uri of ['https://console.example.com/auth/callback', 'https://console.example.com/', 'https://console.example.com:443/other?context=one', 'https://CONSOLE.example.com/auth/callback'])
+      expect(() => parsePortalAuthorization(query({ redirect_uri }), own), redirect_uri).toThrow(ConsoleSignInRefused);
+  });
+  it('refuses every client the console signs in with, whatever the callback', () => {
+    for (const client_id of own.clients)
+      expect(() => parsePortalAuthorization(query({ client_id }), own), client_id).toThrow(ConsoleSignInRefused);
+  });
+  it('says what happened in plain words', () => {
+    expect(() => parsePortalAuthorization(query({ redirect_uri: 'https://console.example.com/auth/callback' }), own))
+      .toThrow('This sign-in link names the console itself as the application, so it was refused and nothing was authorized.');
+  });
+  it('still serves another application, and never builds a redirect for a refused request', () => {
+    const request = parsePortalAuthorization(query(), own);
+    expect(request.redirectUri).toBe(parameters.redirect_uri);
+    const iss = 'https://identity.example.com';
+    const mine = { ...request, redirectUri: 'https://console.example.com/auth/callback' };
+    expect(() => authorizationRedirect(mine, { code: 'obviously-fake-code', state: parameters.state, iss }, iss, own)).toThrow(ConsoleSignInRefused);
+    expect(() => authorizationErrorRedirect(mine, { error: 'access_denied', error_description: 'x', state: parameters.state, iss, redirectTo: mine.redirectUri + '?error=access_denied&state=' + parameters.state + '&iss=' + iss }, iss, own)).toThrow(ConsoleSignInRefused);
+  });
 });

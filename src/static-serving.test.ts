@@ -6,11 +6,21 @@ const config = readFileSync(new URL('../nginx.conf', import.meta.url), 'utf8').r
 const dockerfile = readFileSync(new URL('../Dockerfile', import.meta.url), 'utf8');
 
 const POLICY =
-  "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
+  "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; frame-src 'none'; worker-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
+// What the UI uses is allowed for this origin only; everything else is off.
+const USED_FEATURES = ['clipboard-write', 'publickey-credentials-create', 'publickey-credentials-get'];
+const UNUSED_FEATURES = [
+  'accelerometer', 'autoplay', 'bluetooth', 'browsing-topics', 'camera', 'clipboard-read', 'display-capture', 'encrypted-media', 'fullscreen',
+  'geolocation', 'gyroscope', 'hid', 'idle-detection', 'local-fonts', 'magnetometer', 'microphone', 'midi', 'payment', 'picture-in-picture',
+  'screen-wake-lock', 'serial', 'usb', 'web-share', 'xr-spatial-tracking',
+];
+const PERMISSIONS = [...USED_FEATURES.map((feature) => `${feature}=(self)`), ...UNUSED_FEATURES.map((feature) => `${feature}=()`)].sort().join(', ');
 const SECURITY = {
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'no-referrer',
   'Content-Security-Policy': POLICY,
+  'Cross-Origin-Opener-Policy': 'same-origin',
+  'Permissions-Policy': PERMISSIONS,
 };
 
 type Block = { headers: Map<string, string>; always: Set<string>; directives: string[] };
@@ -51,6 +61,19 @@ describe('static serving', () => {
     for (const name of Object.keys(SECURITY)) expect(server.always.has(name), name).toBe(true);
   });
 
+  it('allows no plugin content, no frame and only its own workers', () => {
+    const directives = new Map(POLICY.split('; ').map((directive) => [directive.split(' ')[0]!, directive.split(' ').slice(1).join(' ')]));
+    expect(directives.get('object-src')).toBe("'none'");
+    expect(directives.get('frame-src')).toBe("'none'");
+    expect(directives.get('worker-src')).toBe("'self'");
+    expect(directives.get('frame-ancestors')).toBe("'none'");
+  });
+
+  it('does not name the nginx version in the Server header or on error pages', () => {
+    expect(server.directives).toContain('server_tokens off');
+    expect(config).not.toMatch(/server_tokens\s+on/);
+  });
+
   it('keeps the cache rules for the shell, assets and runtime config', () => {
     const at = (path: string) => locations.find((location) => location.path === path)!;
     expect(at('/').headers.get('Cache-Control')).toBe('no-cache');
@@ -69,5 +92,37 @@ describe('static serving', () => {
 
   it('serves as the unprivileged user', () => {
     expect(dockerfile.trimEnd().split('\n').filter((line) => line.startsWith('USER ')).at(-1)).toBe('USER 101');
+  });
+});
+
+// A query can carry a one-time authorization code or its state. The log keeps the path only.
+describe('the access log', () => {
+  const format = /log_format\s+(\S+)\s+((?:'[^']*'\s*)+);/.exec(config);
+  const [, name, body] = format ?? [];
+  const map = /map\s+\$request_uri\s+\$request_path\s*\{([^}]*)\}/.exec(config);
+
+  it('records only variables that cannot hold a query: no request line, URI, arguments or referrer', () => {
+    expect(format, 'a log_format is defined').not.toBeNull();
+    expect([...body!.matchAll(/\$[a-z_]+/g)].map((match) => match[0])).toEqual([
+      '$remote_addr', '$remote_user', '$time_local', '$request_method', '$request_path', '$server_protocol',
+      '$status', '$body_bytes_sent', '$http_user_agent', '$http_x_forwarded_for',
+    ]);
+  });
+
+  it('takes the path from the request as sent, up to the first question mark', () => {
+    expect(map, '$request_path is mapped from $request_uri').not.toBeNull();
+    const pattern = /"~([^"]+)"\s+\$path_only\s*;/.exec(map![1]!);
+    expect(pattern, 'the map captures the path').not.toBeNull();
+    const path = (uri: string) => new RegExp(pattern![1]!).exec(uri)?.groups?.path_only;
+    expect(path('/auth/callback?code=fixture-code&state=fixture-state')).toBe('/auth/callback');
+    expect(path('/auth/authorize?client_id=hivexui-example&redirect_uri=https%3A%2F%2Fapp.example.com%2Fcb%3Fa%3D1')).toBe('/auth/authorize');
+    expect(path('/fleet/commands')).toBe('/fleet/commands');
+    expect(path('/?page=keys')).toBe('/');
+  });
+
+  it('is the only format any route logs with', () => {
+    const logs = [...config.matchAll(/access_log\s+([^;]+);/g)].map((match) => match[1]!.trim());
+    expect(server.directives).toContain(`access_log /var/log/nginx/access.log ${name}`);
+    for (const log of logs) expect(log === 'off' || log.endsWith(` ${name}`), log).toBe(true);
   });
 });

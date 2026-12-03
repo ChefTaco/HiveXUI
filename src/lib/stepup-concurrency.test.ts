@@ -11,15 +11,15 @@ beforeAll(async()=>{keys=await generateKeyPair('RS256')});
 let unsubscribe:(()=>void)|undefined;
 afterEach(()=>{unsubscribe?.();unsubscribe=undefined;clearAccess();setAccessProvider(undefined);setStepUpProvider(undefined)});
 function deferred<T>(){let resolve!:(value:T)=>void;const promise=new Promise<T>(done=>{resolve=done});return{promise,resolve}}
-async function fixture(options:{holdConsent?:boolean;holdToken?:boolean}={}){
- let verified=false,consentSent=false,tokenHeld=false,count=0;const challenges:string[]=[],proofs:string[]=[];
+async function fixture(options:{holdConsent?:boolean;holdToken?:boolean;verifiedSubject?:string}={}){
+ let verified=false,consentSent=false,tokenHeld=false,signedOut=false,count=0;const challenges:string[]=[],proofs:string[]=[];
  const consent=deferred<Response>(),token=deferred<Response>(),verification=deferred<Response>();
  const codes=new Map<string,{clientId:string;nonce:string}>();
  const send=vi.fn<typeof fetch>().mockImplementation(async(input,init)=>{
   const path=String(input),body=JSON.parse(String(init?.body??'{}')) as Record<string,string>;
   if(path.endsWith('/oauth/jwks'))return Response.json({keys:[{...await exportJWK(keys.publicKey),kid:'fixture'}]});
-  if(path.endsWith('/browser/logout'))return Response.json({ok:true});
-  if(path.endsWith('/browser/session'))return Response.json({principal:{sub:'fixture-user',username:'admin',roles:[],permissions:[]}});
+  if(path.endsWith('/browser/logout')){signedOut=true;return Response.json({ok:true});}
+  if(path.endsWith('/browser/session'))return signedOut?Response.json({error:'LOGIN_REQUIRED'},{status:401}):Response.json({principal:{sub:'fixture-user',username:'admin',roles:[],permissions:[]}});
   // Emberpath's step-up: a server nonce first, then the ID token.
   if(path==='/api/emberpath/auth/step-up/challenge'){challenges.push('server-nonce-'+'x'.repeat(24)+challenges.length);return Response.json({nonce:challenges.at(-1),startedAt:new Date().toISOString(),expiresIn:600,maxAgeSeconds:300,audiences:['hivexui-emberpath']})}
   if(path==='/api/emberpath/auth/step-up'){proofs.push(body.idToken!);return Response.json({ok:true,authTime:new Date().toISOString(),recentUntil:new Date().toISOString()})}
@@ -37,7 +37,7 @@ async function fixture(options:{holdConsent?:boolean;holdToken?:boolean}={}){
   if(path.endsWith('/oauth/token')){
    const issued=codes.get(body.code!)!;const access='obviously-fake-'+issued.clientId+(verified?'-verified':'-original');
    const hash=createHash('sha256').update(access).digest().subarray(0,16).toString('base64url');
-   const id=await new SignJWT({nonce:issued.nonce,at_hash:hash,auth_time:Math.floor(Date.now()/1000)}).setProtectedHeader({alg:'RS256',kid:'fixture'}).setSubject('fixture-user').setIssuer('https://identity.example.com').setAudience(issued.clientId).setIssuedAt().setExpirationTime('5m').sign(keys.privateKey);
+   const id=await new SignJWT({nonce:issued.nonce,at_hash:hash,auth_time:Math.floor(Date.now()/1000)}).setProtectedHeader({alg:'RS256',kid:'fixture'}).setSubject(verified&&options.verifiedSubject?options.verifiedSubject:'fixture-user').setIssuer('https://identity.example.com').setAudience(issued.clientId).setIssuedAt().setExpirationTime('5m').sign(keys.privateKey);
    const response=Response.json({access_token:access,id_token:id,token_type:'Bearer',expires_in:300});
    if(options.holdToken&&issued.clientId==='hivexui-oathweave'&&!tokenHeld){tokenHeld=true;return token.promise.then(()=>response)}return response;
   }
@@ -78,8 +78,8 @@ describe('same-session verification concurrency',()=>{
  });
  it('refuses an ID token for another person, without proving anything to Emberpath',async()=>{
   unsubscribe=subscribeIdentityPrompts(prompt=>{if(prompt?.kind==='step-up')prompt.resolve({password:'obviously-fake-password'})});
-  const run=await fixture();run.verification.resolve(Response.json({success:true}));
-  run.send.mockImplementationOnce(async()=>Response.json({principal:{sub:'someone-else',username:'other',roles:[],permissions:[]}}));
+  // Another account answered the forced sign-in: the ID token it produced names someone else.
+  const run=await fixture({verifiedSubject:'someone-else'});run.verification.resolve(Response.json({success:true}));
   await expect(run.auth.stepUp('emberpath')).rejects.toThrow('different account');expect(run.proofs).toHaveLength(0);
  });
  it('preserves explicit unrelated consent while a sensitive read refreshes its credentials',async()=>{
