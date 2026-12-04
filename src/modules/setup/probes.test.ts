@@ -35,6 +35,15 @@ describe('magnus.agent', () => {
     const idle = context({ [NODES]: nodeList(node('node-1', 'ONLINE', 'STOPPED'), node('node-2', 'ONLINE', null), node('node-3', 'DEGRADED', 'RUNNING')) });
     expect((await runProbe('magnus.agent', idle, signal)).state).toBe('not-done');
   });
+  it('finds the running agent on a later page of a large fleet', async () => {
+    const first = nodeList(...Array.from({ length: 100 }, (_, n) => node(`idle-${n}`, 'OFFLINE', null)));
+    const second = nodeList(node('node-101', 'ONLINE', 'RUNNING'));
+    const fixture = context({
+      [NODES]: { ...first, meta: { ...first.meta, total: 101, hasMore: true } },
+      '/api/magnus/nodes?page=2&pageSize=100': { ...second, meta: { ...second.meta, total: 101, page: 2 } },
+    });
+    expect(await runProbe('magnus.agent', fixture, signal)).toEqual({ state: 'done', detail: expect.stringContaining('node-101 reports') });
+  });
   it('cannot tell without Magnus, and never asks', async () => {
     const absent = context({}, { installed: (product) => product !== 'magnus' });
     expect((await runProbe('magnus.agent', absent, signal)).state).toBe('unknown');

@@ -8,7 +8,10 @@ import { describeApiError } from '@lib/api-error';
 import { AssignmentsPanel, downloadCampaignReport, ExceptionsPanel, ReadinessPanel } from './operations';
 import { AuditExportPanel, PoliciesPanel, ScansPanel, SchedulesPanel } from './governance';
 
-const findingsSchema = z.array(z.object({ finding: findingSchema, occurrences: z.array(occurrenceSchema) }));
+const findingsSchema = z.array(z.object({
+  finding: findingSchema, occurrences: z.array(occurrenceSchema), nextOccurrenceCursor: z.string().nullable().optional(),
+}));
+const occurrencePageSchema = z.object({ data: z.array(occurrenceSchema), nextCursor: z.string().nullable() });
 type FindingRow = z.infer<typeof findingsSchema>[number];
 function observationMessage(job: z.infer<typeof jobSchema>): string {
   if (job.error === 'OWNER_SETTLED_ORIGINAL_OUTCOME_UNKNOWN') return 'Ownership is settled. The original outcome remains unknown.';
@@ -19,7 +22,7 @@ function observationMessage(job: z.infer<typeof jobSchema>): string {
 }
 function outcomeForScope(row: Recommendation, findings: readonly FindingRow[], dimension: 'source' | 'runtime'): 'verified' | 'not applicable' | 'outstanding' | 'unknown' | 'review required' | 'mitigated' {
   const records = row.plan.findingIds.map(id => findings.find(item => item.finding.id === id));
-  if (!records.length || records.some(record => !record || !record.occurrences.length)) return 'unknown';
+  if (!records.length || records.some(record => !record || record.nextOccurrenceCursor || !record.occurrences.length)) return 'unknown';
   const states = records.flatMap(record => record?.occurrences.map(item => dimension === 'source' ? item.sourceState : item.runtimeState) ?? []);
   if (states.every(state => state === 'not-applicable')) return 'not applicable';
   if (records.some(record => record?.finding.validity !== 'validated')) return 'review required';
@@ -38,6 +41,7 @@ function planSummary(row: Recommendation): string {
 export default function EmbermendModule() {
   const [recommendations, setRecommendations] = useState<Recommendation[]>([]);
   const [findings, setFindings] = useState<FindingRow[]>([]);
+  const [loadingOccurrences, setLoadingOccurrences] = useState<string | null>(null);
   const [access, setAccess] = useState<EmbermendAccess | null>(null);
   const [evidence, setEvidence] = useState<z.infer<typeof evidenceSchema> | null>(null);
   const [observations, setObservations] = useState<Record<string, z.infer<typeof jobSchema>>>({});
@@ -53,7 +57,7 @@ export default function EmbermendModule() {
       // Each part loads on its own: findings or access failing leaves the recommendations shown.
       const [timeline, risks, identity, observed] = await Promise.allSettled([
         request('recommendations').then(value => z.array(recommendationSchema).parse(value)),
-        request('findings').then(value => findingsSchema.parse(value)),
+        request('findings?occurrences=page').then(value => findingsSchema.parse(value)),
         request('access').then(value => accessAnswerSchema.parse(value)),
         Promise.all(Object.entries(observations).map(async ([originalId, job]) => [originalId, jobSchema.parse(await request(`jobs/${encodeURIComponent(job.id)}`))] as const)),
       ]);
@@ -71,6 +75,21 @@ export default function EmbermendModule() {
     } finally { setBusy(false); }
   }
   useEffect(() => { void refresh(); }, []);
+  async function loadOccurrences(findingId: string, cursor: string): Promise<void> {
+    setLoadingOccurrences(findingId);
+    try {
+      const page = occurrencePageSchema.parse(await request(`findings/${encodeURIComponent(findingId)}/occurrences?after=${encodeURIComponent(cursor)}`));
+      if (page.nextCursor === cursor) throw new Error('Embermend repeated an occurrence page cursor.');
+      setFindings(current => current.map(row => {
+        if (row.finding.id !== findingId || row.nextOccurrenceCursor !== cursor) return row;
+        const occurrences = new Map(row.occurrences.map(item => [item.id, item]));
+        for (const item of page.data) occurrences.set(item.id, item);
+        return { ...row, occurrences: [...occurrences.values()], nextOccurrenceCursor: page.nextCursor };
+      }));
+    } catch (error) {
+      setError(describeApiError(error, 'More occurrences could not be read.'));
+    } finally { setLoadingOccurrences(null); }
+  }
   // A link from the inbox names one plan or campaign: /?page=embermend&plan=<id> or &campaign=<id>.
   const [target] = useState(() => { const query = new URLSearchParams(location.search); return { plan: query.get('plan'), campaign: query.get('campaign') }; });
   const targeted = (row: Recommendation) => (target.plan !== null && row.plan.id === target.plan) || (target.campaign !== null && row.plan.campaignId === target.campaign);
@@ -178,7 +197,11 @@ export default function EmbermendModule() {
       </Panel>;
     })}</section>
     {evidence ? <Panel className="mt-4"><div className="flex justify-between gap-3"><h3>Evidence · {evidence.method}</h3><Button onClick={() => setEvidence(null)}>Close evidence</Button></div><p>Observed {new Date(evidence.observedAt).toLocaleString()} · {evidence.source}</p><pre className="max-h-96 overflow-auto whitespace-pre-wrap">{JSON.stringify(evidence.content, null, 2)}</pre><p className="font-mono break-all">SHA-256 {evidence.digest}</p></Panel> : null}
-    <Panel className="mt-6"><h3>Remaining security work</h3><p>Source correction, deployed correction, and accepted risk are tracked separately.</p>{findingsLoaded && findings.length === 0 ? <p>No findings are recorded. This does not establish assessment coverage.</p> : null}{findings.map(({ finding, occurrences }) => <details key={finding.id} className="py-3"><summary>{finding.title} · {finding.severity} · {finding.validity}</summary><p>{finding.rationale}</p>{occurrences.map(item => <p key={item.id}>Source: {item.sourceState} · Runtime: {item.runtimeState} · Coverage: {item.coverage.status}</p>)}</details>)}</Panel>
+    <Panel className="mt-6"><h3>Remaining security work</h3><p>Source correction, deployed correction, and accepted risk are tracked separately.</p>{findingsLoaded && findings.length === 0 ? <p>No findings are recorded. This does not establish assessment coverage.</p> : null}{findings.map(({ finding, occurrences, nextOccurrenceCursor }) => <details key={finding.id} className="py-3"><summary>{finding.title} · {finding.severity} · {finding.validity}</summary><p>{finding.rationale}</p>{occurrences.map(item => <p key={item.id}>Source: {item.sourceState} · Runtime: {item.runtimeState} · Coverage: {item.coverage.status}</p>)}{nextOccurrenceCursor ? (
+      <Button disabled={loadingOccurrences !== null} onClick={() => void loadOccurrences(finding.id, nextOccurrenceCursor)}>
+        {loadingOccurrences === finding.id ? 'Loading occurrences…' : 'Show more occurrences'}
+      </Button>
+    ) : null}</details>)}</Panel>
     <ExceptionsPanel findings={findings.map(item => item.finding)} scope={access?.scope ?? null} canRecord={access?.permissions.includes('exception') === true} reload={reads} />
     <AssignmentsPanel reload={reads} access={access} />
     <PoliciesPanel access={access} reload={reads} />

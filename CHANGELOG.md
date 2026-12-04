@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Follow cursor pages for Studio task history. Embermend can load older occurrences on demand and keeps verification incomplete until every occurrence is read.
+
+- Page through large Magnus fleets when choosing command targets. The setup checklist checks later pages for a running agent.
+
 ## [0.22.0] - 2026-12-03
 
 ### Added

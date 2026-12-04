@@ -66,7 +66,7 @@ beforeEach(() => {
     if (request.path === `/projects/${PROJECT_ID}/snapshot`) return snapshot({ conversations: [conversation()], tasks });
     if (request.path === `/projects/${PROJECT_ID}` && request.method === 'PATCH') return snapshot().project;
     if (request.path.startsWith(`/conversations/${TEAM_CONVERSATION_ID}/messages?`)) return { messages: [], next_after: null };
-    if (request.path === `/projects/${PROJECT_ID}/tasks?state=all`) return { tasks };
+    if (request.path === `/projects/${PROJECT_ID}/tasks?state=all&limit=100`) return { tasks };
     if (request.path === `/projects/${PROJECT_ID}/deliverables`) return { deliverables: [], imports: [] };
     if (request.path === '/agents') return { agents: [], available_count: 0, magnus: { state: 'ok', error: null } };
     if (request.path === `/tasks/${TASK_ID}/lineage`) return lineage;

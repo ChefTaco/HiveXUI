@@ -38,15 +38,20 @@ const list = (names: readonly string[]): string => names.join(', ');
  */
 const magnusAgent: Probe = async (context, signal) => {
   if (!context.installed('magnus')) return { state: 'unknown', detail: 'Magnus is not part of this HiveXUI, so it cannot be checked here.' };
-  const answer = await read(context.fetch, '/api/magnus/nodes?page=1&pageSize=100', nodeListResponseSchema, signal);
-  const running = answer.data.filter((node) => node.status === 'ONLINE' && node.agent?.status === 'RUNNING');
-  if (running.length === 0)
-    return { state: 'not-done', detail: answer.data.length === 0 ? 'Magnus has no enrolled node yet.' : 'No online Magnus node reports a running agent yet.' };
-  const names = running.map((node) => node.name);
-  return {
-    state: 'done',
-    detail: `${names.length === 1 ? `${names[0]} reports` : `${names.length} nodes report`} a running agent. HiveXUI cannot tell which node is the Magnus host, so any online node counts.`,
-  };
+  for (let page = 1; ; page++) {
+    signal.throwIfAborted();
+    const answer = await read(context.fetch, `/api/magnus/nodes?page=${page}&pageSize=100`, nodeListResponseSchema, signal);
+    if (answer.meta.page !== page) throw new Error('Magnus returned the wrong node page');
+    const names = answer.data.filter((node) => node.status === 'ONLINE' && node.agent?.status === 'RUNNING').map((node) => node.name);
+    if (names.length > 0) return {
+      state: 'done',
+      detail: `${names.length === 1 ? `${names[0]} reports` : `${names.length} nodes report`} a running agent. HiveXUI cannot tell which node is the Magnus host, so any online node counts.`,
+    };
+    if (!answer.meta.hasMore) return {
+      state: 'not-done',
+      detail: answer.meta.total === 0 ? 'Magnus has no enrolled node yet.' : 'No online Magnus node reports a running agent yet.',
+    };
+  }
 };
 
 /** `oathweave.console-client`: every Oathweave client HiveXUI signs in with exists and is active. */
