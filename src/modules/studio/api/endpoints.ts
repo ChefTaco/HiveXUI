@@ -1,5 +1,5 @@
 // One function per Studio service route this console uses, typed by the vendored contract.
-import type { z } from 'zod';
+import { z } from 'zod';
 import {
   activitySchema,
   agentOperationResponseSchema,
@@ -205,8 +205,21 @@ export const listDecisions = (id: string, signal?: Signal) => studio.get(project
 export const createDecision = (id: string, body: CreateDecision, idempotencyKey?: Key) => studio.post(project(id, '/decisions'), decisionResponseSchema, { body, idempotencyKey });
 
 // Tasks
-export const listTasks = (id: string, query: { state?: 'active' | 'finished' | 'all'; conversation_id?: string }, signal?: Signal) =>
-  studio.get(project(id, '/tasks'), studioTaskListSchema, { query, signal }).then((result) => result.tasks);
+// Older Studio releases return the full list and omit the cursor.
+const taskListPage = studioTaskListSchema.extend({ nextCursor: z.string().min(1).max(120).nullable().optional() });
+export async function listTasks(id: string, query: { state?: 'active' | 'finished' | 'all'; conversation_id?: string }, signal?: Signal): Promise<Task[]> {
+  const tasks = new Map<string, Task>();
+  let after: string | undefined;
+  for (;;) {
+    const result: z.output<typeof taskListPage> = await studio.get(project(id, '/tasks'), taskListPage, {
+      query: { ...query, limit: 100, ...(after ? { after } : {}) }, signal,
+    });
+    for (const task of result.tasks) tasks.set(task.id, task);
+    if (!result.nextCursor) return [...tasks.values()];
+    if (result.nextCursor === after) throw new Error('Studio repeated a task page cursor.');
+    after = result.nextCursor;
+  }
+}
 export const createTask = (id: string, body: CreateTask, idempotencyKey?: Key) => studio.post(project(id, '/tasks'), studioTaskSchema, { body, idempotencyKey });
 export type TaskControl = 'pause' | 'resume' | 'cancel';
 export const controlTask = (taskId: string, control: TaskControl, idempotencyKey?: Key) => studio.post(`/tasks/${segment(taskId)}/${control}`, studioTaskSchema, { idempotencyKey });

@@ -29,7 +29,7 @@ beforeEach(() => {
       return Response.json({ decisionId: 'fixture-decision', jobId: 'fixture-job', paused: true });
     }
     if (path.endsWith('/recommendations')) return Response.json([row]);
-    if (path.endsWith('/findings')) return Response.json(findingRows);
+    if (path.endsWith('/findings?occurrences=page')) return Response.json(findingRows);
     if (path.endsWith('/access')) return Response.json({ actorId: 'fixture-operator', kind, permissions: accessPermissions, scope });
     if (path.endsWith('/jobs/fixture-job')) return Response.json({ id: 'fixture-job', kind: 'reconciliation', status: observationError ? 'unknown' : 'completed', progress: 1, deadline: row.plan.expiresAt, cancelRequested: false, result: { originalJobId: 'fixture-held-job' }, error: observationError });
     return Response.json({ error: 'NOT_FOUND' }, { status: 404 });
@@ -147,7 +147,7 @@ describe('Embermend recommendation decisions', () => {
   });
   it('keeps recommendations on screen when findings or access cannot be read', async () => {
     const answer = api.getMockImplementation()!;
-    api.mockImplementation(async (path, init) => path.endsWith('/findings') ? Response.json({ error: 'UNAVAILABLE' }, { status: 503 }) : answer(path, init));
+    api.mockImplementation(async (path, init) => path.endsWith('/findings?occurrences=page') ? Response.json({ error: 'UNAVAILABLE' }, { status: 503 }) : answer(path, init));
     await ready();
     expect(document.body.textContent).toContain(row.plan.objective);
     expect(document.querySelector('[role="alert"]')?.textContent).toContain('Findings:');
@@ -178,6 +178,24 @@ describe('Embermend recommendation decisions', () => {
     const main = risk('verified-fixed', 'verified-mitigated'); const release = risk('open', 'verified-mitigated', 'release'); findingRows = [{ ...main, occurrences: [...main.occurrences, ...release.occurrences] }]; await ready();
     expect(document.body.textContent).toContain('Source outcome: outstanding'); expect(document.body.textContent).toContain('Runtime outcome: mitigated'); expect(document.body.textContent).not.toContain('verified for recorded scope');
   });
+  it('keeps the outcome incomplete until all occurrences are read', async () => {
+    const first = risk('verified-fixed', 'verified-resolved');
+    const next = risk('open', 'verified-resolved', 'release');
+    findingRows = [{ ...first, nextOccurrenceCursor: 'next-occurrence' }];
+    const answer = api.getMockImplementation()!;
+    api.mockImplementation(async (path, init) => path.endsWith('/findings/fixture-finding/occurrences?after=next-occurrence')
+      ? Response.json({ data: next.occurrences, nextCursor: null }) : answer(path, init));
+    await ready();
+    expect(document.body.textContent).toContain('Source outcome: unknown');
+    expect(document.body.textContent).not.toContain('verified for recorded scope');
+    const details = Array.from(document.querySelectorAll('details')).find(item => item.textContent?.includes('Fixture query'));
+    expect(details).toBeDefined();
+    details!.open = true;
+    await click(button('Show more occurrences', details!));
+    expect(document.body.textContent).toContain('Source outcome: outstanding');
+    expect(document.body.textContent).not.toContain('verified for recorded scope');
+  });
+
   it('requires applicable verified dimensions and current validity for an overall verified outcome', async () => {
     findingRows = [risk('verified-fixed', 'not-applicable')]; await ready(); expect(document.body.textContent).toContain('verified for recorded scope');
     await clearView(); findingRows = [risk('not-applicable', 'not-applicable')]; await ready(); expect(document.body.textContent).not.toContain('verified for recorded scope');
